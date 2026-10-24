@@ -78,9 +78,8 @@ impl RouteIndex {
         let fuel = v.fuel.as_ref().map_or(0., |f| {
             distance * f.litres_per_km / 1000. + duration * f.idle_litres_per_hour / 3600.
         });
-        let cost = distance * p.objective.per_distance_m
-            + duration * p.objective.per_duration_s
-            + fuel * p.objective.per_fuel_l;
+        let o = v.rates(&p.objective);
+        let cost = distance * o.per_distance_m + duration * o.per_duration_s + fuel * o.per_fuel_l;
         if cost.is_finite() {
             cost
         } else {
@@ -375,7 +374,7 @@ impl RouteIndex {
                 };
                 let estimate = edges.map_or(f64::INFINITY, |(d, t)| Self::cost(p, v, d, t))
                     + if self.locations.is_empty() {
-                        p.objective.per_vehicle
+                        v.rates(&p.objective).per_vehicle
                     } else {
                         0.
                     };

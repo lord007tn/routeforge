@@ -438,10 +438,15 @@ fn restore(
         (full || p.config.allow_partial) && protected(p).iter().all(|id| !missing.contains(id));
     // Original weights describe reporting, while routing used the declared policy's hint weights.
     for r in &mut solution.routes {
-        r.objective_cost = r.distance_m * p.objective.per_distance_m
-            + r.duration_s * p.objective.per_duration_s
-            + r.fuel_used_l * p.objective.per_fuel_l
-            + p.objective.per_vehicle;
+        let o = p
+            .vehicles
+            .iter()
+            .find(|v| v.id == r.vehicle_id)
+            .map_or_else(|| p.objective.clone(), |v| v.rates(&p.objective));
+        r.objective_cost = r.distance_m * o.per_distance_m
+            + r.duration_s * o.per_duration_s
+            + r.fuel_used_l * o.per_fuel_l
+            + o.per_vehicle;
     }
     solution.objective_cost = solution.routes.iter().map(|r| r.objective_cost).sum();
     routeforge::verify(p, &solution)?;
@@ -493,6 +498,11 @@ pub fn optimize(request: &Request) -> Result<ResultSet, Vec<String>> {
             p.objective.per_duration_s = 1.;
             p.objective.per_fuel_l = 0.;
             p.objective.per_vehicle = 0.;
+        }
+        // The business terms price every vehicle alike; per-vehicle rates
+        // still price the reported routes (see `restore`).
+        for v in &mut p.vehicles {
+            v.costs = None;
         }
         let candidate = routeforge::solve(&p).and_then(|s|restore(&request.problem, selected, s)).and_then(|s|{
             if !s.dispatchable { return Err(fail("candidate did not cover obligations or original request forbids partial dispatch")); }

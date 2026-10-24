@@ -41,7 +41,12 @@ pub fn compatible(problem: &Problem, vehicle: &Vehicle, job: &Job) -> bool {
             .is_none_or(|carry| carry.vehicle_id == vehicle.id)
         && (vehicle.depot_loading_allowed
             || job.already_onboard
-            || (0..problem.resources.len()).all(|d| job.initial(d) <= EPS))
+            || (0..problem.resources.len()).all(|d| job.initial(d) <= EPS)
+            // Plain depot goods can wait for a reload.
+            || (vehicle.reload.is_some()
+                && job.cargo.is_none()
+                && job.cargo_exposure.is_none()
+                && passenger_group(problem, job).is_none()))
         && job
             .allowed_vehicle_ids
             .as_ref()
@@ -272,6 +277,7 @@ fn visit(kind: &str, location: usize, time: f64, load: &[f64], fuel: Option<f64>
         job_id: None,
         activity_id: None,
         station_id: None,
+        rest_area_id: None,
         place_index: None,
         arrival_s: time,
         service_start_s: time,
@@ -284,11 +290,12 @@ fn visit(kind: &str, location: usize, time: f64, load: &[f64], fuel: Option<f64>
         closure_wait_from_previous_s: 0.,
     }
 }
-fn score(p: &Problem, label: &Label) -> f64 {
+/// Route cost so far at the vehicle's rates (`Vehicle::rates`).
+fn score(o: &Objective, label: &Label) -> f64 {
     let start = label.visits.first().map_or(label.time, |v| v.departure_s);
-    label.distance * p.objective.per_distance_m
-        + (label.time - start) * p.objective.per_duration_s
-        + label.used * p.objective.per_fuel_l
+    label.distance * o.per_distance_m
+        + (label.time - start) * o.per_duration_s
+        + label.used * o.per_fuel_l
 }
 fn consume(vehicle: &Vehicle, label: &mut Label, litres: f64) -> bool {
     if !litres.is_finite() || litres < -EPS {
@@ -330,10 +337,10 @@ fn apply_leg(vehicle: &Vehicle, mut next: Label, leg: Leg) -> Option<Label> {
     }
     Some(next)
 }
-fn prune(p: &Problem, labels: &mut Vec<Label>, limit: usize) {
+fn prune(p: &Problem, o: &Objective, labels: &mut Vec<Label>, limit: usize) {
     labels.sort_by(|a, b| {
-        score(p, a)
-            .total_cmp(&score(p, b))
+        score(o, a)
+            .total_cmp(&score(o, b))
             .then_with(|| a.time.total_cmp(&b.time))
             .then_with(|| b.fuel.unwrap_or(0.).total_cmp(&a.fuel.unwrap_or(0.)))
     });
@@ -349,7 +356,7 @@ fn prune(p: &Problem, labels: &mut Vec<Label>, limit: usize) {
             .max_by(|(a, fuel_a), (b, fuel_b)| {
                 fuel_a
                     .total_cmp(fuel_b)
-                    .then_with(|| score(p, &labels[*b]).total_cmp(&score(p, &labels[*a])))
+                    .then_with(|| score(o, &labels[*b]).total_cmp(&score(o, &labels[*a])))
             })
         {
             if index < limit {
@@ -383,7 +390,7 @@ fn prune(p: &Problem, labels: &mut Vec<Label>, limit: usize) {
             .max_by(|(a, expiry_a), (b, expiry_b)| {
                 expiry_a
                     .total_cmp(expiry_b)
-                    .then_with(|| score(p, &labels[*b]).total_cmp(&score(p, &labels[*a])))
+                    .then_with(|| score(o, &labels[*b]).total_cmp(&score(o, &labels[*a])))
             })
         {
             let replacement = (1..limit)
@@ -732,7 +739,7 @@ fn static_latest_departure(
     deadline: Option<Instant>,
 ) -> Option<f64> {
     let span = vehicle.shift.end_s - vehicle.shift.start_s;
-    if (p.objective.per_duration_s <= 0.
+    if (vehicle.rates(&p.objective).per_duration_s <= 0.
         && vehicle
             .max_route_duration_s
             .is_none_or(|limit| limit >= span - EPS))
@@ -906,6 +913,7 @@ fn schedule_floored(
     ride_hint: &mut Option<(usize, f64)>,
 ) -> Result<Route, Failure> {
     let vehicle = &p.vehicles[vehicle_idx];
+    let rates = vehicle.rates(&p.objective);
     if stops.is_empty() && vehicle.locked_prefix.is_empty() {
         return Ok(Route {
             vehicle_id: vehicle.id.clone(),
@@ -1159,7 +1167,7 @@ fn schedule_floored(
                 ),
             ));
         }
-        prune(p, &mut nexts, beam);
+        prune(p, &rates, &mut nexts, beam);
         labels = nexts;
     }
     let mut complete = Vec::new();
@@ -1202,14 +1210,14 @@ fn schedule_floored(
             complete.push(next);
         }
     }
-    prune(p, &mut complete, beam);
+    prune(p, &rates, &mut complete, beam);
     let Some(best) = complete.into_iter().next() else {
         return Err(Failure::new(
             "return_leg_or_shift",
             "no retained feasible return to the specified end depot",
         ));
     };
-    let cost = score(p, &best) + p.objective.per_vehicle;
+    let cost = score(&rates, &best) + rates.per_vehicle;
     if !cost.is_finite() {
         return Err(Failure::new(
             "numeric_overflow",

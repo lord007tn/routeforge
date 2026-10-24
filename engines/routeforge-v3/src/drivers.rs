@@ -36,11 +36,16 @@ fn is_all(groups: &[PassengerGroup]) -> bool {
 
 /// Driving and rest limits of one driver, or of a vehicle's implicit driver,
 /// for example EU Regulation (EC) No 561/2006: at most 4.5 h of driving before
-/// a 45 min break, and at most 9 h of daily driving before an 11 h daily rest.
-/// Only driving time (`driving_from_previous_s`) counts towards the limits.
-/// A break is a stationary period without work: a `rest` visit, a parked
-/// `driver_wait`, or, when `waiting_counts_as_rest`, waiting for a service
-/// window. Service, refuelling, handovers and closure waits are not breaks.
+/// a 45 min break (or 15 min then 30 min), at most 9 h of daily driving (10 h
+/// twice a week) before an 11 h daily rest (or 3 h then 9 h, or a reduced 9 h
+/// rest three times between weekly rests), at most 56 h a week and 90 h in two
+/// consecutive weeks. Only driving time (`driving_from_previous_s`) counts
+/// towards the limits. A break is a stationary period without work: a `rest`
+/// visit, a parked `driver_wait`, or, when `waiting_counts_as_rest`, waiting
+/// for a service window. Service, refuelling, handovers and closure waits are
+/// not breaks. Every limit beyond the first two is optional; the `driven_*`,
+/// `*_left` and `*_taken` fields carry the driver's state into a plan or a
+/// live replan, for example from a tachograph.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RestRules {
@@ -48,13 +53,33 @@ pub struct RestRules {
     pub max_continuous_driving_s: f64,
     /// Shortest stationary, work-free period that resets continuous driving.
     pub break_s: f64,
+    /// A break taken in two parts, each at least as long as its entry, in
+    /// this order (EU: 900 then 1800 s).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_break_s: Option<[f64; 2]>,
     /// Longest driving time between daily rests; no daily limit when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_daily_driving_s: Option<f64>,
+    /// Daily driving allowed on an extended day (EU: 10 h), at most
+    /// `daily_extensions_left` times.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extended_daily_driving_s: Option<f64>,
     /// Shortest daily rest, which resets both clocks. Without it a daily limit
     /// is a hard cap and no daily rest is scheduled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daily_rest_s: Option<f64>,
+    /// A daily rest taken in two parts, in this order (EU: 3 h then 9 h).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_daily_rest_s: Option<[f64; 2]>,
+    /// A shorter daily rest (EU: 9 h) allowed `reduced_daily_rests_left` times.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reduced_daily_rest_s: Option<f64>,
+    /// Longest driving time in the current week; a hard cap within the plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_weekly_driving_s: Option<f64>,
+    /// Longest driving time in this and the previous week together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_fortnight_driving_s: Option<f64>,
     /// Whether waiting for a service window, if at least `break_s` long,
     /// counts as a break.
     #[serde(default = "waiting_rests")]
@@ -66,22 +91,63 @@ pub struct RestRules {
     /// Driving since the last daily rest when the shift or replan starts.
     #[serde(default)]
     pub driven_today_s: f64,
+    /// Driving so far this week and in the whole of the previous week.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub driven_this_week_s: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub driven_last_week_s: f64,
+    /// Extended driving days and reduced daily rests still available.
+    #[serde(default, skip_serializing_if = "is_zero_count")]
+    pub daily_extensions_left: u32,
+    #[serde(default, skip_serializing_if = "is_zero_count")]
+    pub reduced_daily_rests_left: u32,
+    /// The first part of a split break, or of a split daily rest, has been
+    /// taken since the last full one.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub break_part_taken: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub daily_rest_part_taken: bool,
+    /// Today's driving already uses an extension.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub extended_today: bool,
 }
 fn waiting_rests() -> bool {
     true
 }
+fn is_zero(x: &f64) -> bool {
+    *x == 0.
+}
+fn is_zero_count(x: &u32) -> bool {
+    *x == 0
+}
+fn is_false(x: &bool) -> bool {
+    !*x
+}
 
-/// Driving since the last break and since the last daily rest.
+/// Driving since the last break, since the last daily rest and this week,
+/// with the split, extension and reduction state of `RestRules`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RestClock {
     pub since_break: f64,
     pub today: f64,
+    pub week: f64,
+    pub extensions: u32,
+    pub reductions: u32,
+    pub break_part: bool,
+    pub daily_part: bool,
+    pub extended: bool,
 }
 
 impl RestRules {
     pub fn valid(&self) -> bool {
         let positive = |x: f64| x.is_finite() && x > 0.;
         let state = |x: f64| x.is_finite() && x >= 0.;
+        // Two parts, each shorter than the whole, that add up to at least it.
+        let split = |parts: Option<[f64; 2]>, whole: Option<f64>| {
+            parts.is_none_or(|[a, b]| {
+                whole.is_some_and(|w| positive(a) && positive(b) && b < w && a + b + EPS >= w)
+            })
+        };
         positive(self.max_continuous_driving_s)
             && positive(self.break_s)
             && self.max_daily_driving_s.is_none_or(positive)
@@ -89,53 +155,150 @@ impl RestRules {
                 .daily_rest_s
                 .is_none_or(|d| positive(d) && d + EPS >= self.break_s)
             && (self.daily_rest_s.is_none() || self.max_daily_driving_s.is_some())
+            && split(self.split_break_s, Some(self.break_s))
+            && split(self.split_daily_rest_s, self.daily_rest_s)
+            && self.reduced_daily_rest_s.is_none_or(|r| {
+                self.daily_rest_s
+                    .is_some_and(|d| r + EPS >= self.break_s && r <= d + EPS)
+            })
+            && self.extended_daily_driving_s.is_none_or(|e| {
+                self.max_daily_driving_s.is_some_and(|m| e + EPS >= m) && e.is_finite()
+            })
+            && self.max_weekly_driving_s.is_none_or(positive)
+            && self.max_fortnight_driving_s.is_none_or(positive)
             && state(self.driven_since_break_s)
             && self.driven_since_break_s <= self.max_continuous_driving_s + EPS
             && state(self.driven_today_s)
-            && self
-                .max_daily_driving_s
-                .is_none_or(|m| self.driven_today_s <= m + EPS)
+            && self.driven_today_s <= self.daily_cap(self.extended_today) + EPS
+            && state(self.driven_this_week_s)
+            && state(self.driven_last_week_s)
+            && self.driven_this_week_s <= self.weekly_cap() + EPS
+    }
+    /// Daily driving allowed today, with or without an extension.
+    fn daily_cap(&self, extended: bool) -> f64 {
+        let daily = self.max_daily_driving_s.unwrap_or(f64::INFINITY);
+        if extended {
+            self.extended_daily_driving_s.unwrap_or(daily)
+        } else {
+            daily
+        }
+    }
+    /// Driving allowed this week: the weekly cap, and the fortnight cap less
+    /// last week's driving.
+    fn weekly_cap(&self) -> f64 {
+        let week = self.max_weekly_driving_s.unwrap_or(f64::INFINITY);
+        let fortnight = self
+            .max_fortnight_driving_s
+            .map_or(f64::INFINITY, |f| f - self.driven_last_week_s);
+        week.min(fortnight)
     }
     /// Clocks at the start of the driver's control.
     pub fn clock(&self) -> RestClock {
         RestClock {
             since_break: self.driven_since_break_s,
             today: self.driven_today_s,
+            week: self.driven_this_week_s,
+            extensions: self.daily_extensions_left,
+            reductions: self.reduced_daily_rests_left,
+            break_part: self.break_part_taken,
+            daily_part: self.daily_rest_part_taken,
+            extended: self.extended_today,
         }
+    }
+    /// A completed daily rest: a new day, the week and its allowances carry on.
+    fn new_day(clock: &mut RestClock) {
+        *clock = RestClock {
+            week: clock.week,
+            extensions: clock.extensions,
+            reductions: clock.reductions,
+            ..RestClock::default()
+        };
     }
     /// Credit a stationary, work-free period of `seconds`.
     pub fn credit(&self, clock: &mut RestClock, seconds: f64) {
-        if self.daily_rest_s.is_some_and(|d| seconds + EPS >= d) {
-            *clock = RestClock::default();
-        } else if seconds + EPS >= self.break_s {
-            clock.since_break = 0.;
+        let at_least = |x: Option<f64>| x.is_some_and(|d| seconds + EPS >= d);
+        let second = |x: Option<[f64; 2]>| at_least(x.map(|[_, b]| b));
+        let first = |x: Option<[f64; 2]>| at_least(x.map(|[a, _]| a));
+        if at_least(self.daily_rest_s) || (clock.daily_part && second(self.split_daily_rest_s)) {
+            Self::new_day(clock);
+            return;
         }
+        if clock.reductions > 0
+            && self.daily_rest_s.is_some()
+            && at_least(self.reduced_daily_rest_s)
+        {
+            clock.reductions -= 1;
+            Self::new_day(clock);
+            return;
+        }
+        if !clock.daily_part && first(self.split_daily_rest_s) {
+            clock.daily_part = true;
+        }
+        if seconds + EPS >= self.break_s || (clock.break_part && second(self.split_break_s)) {
+            clock.since_break = 0.;
+            clock.break_part = false;
+        } else if !clock.break_part && first(self.split_break_s) {
+            clock.break_part = true;
+        }
+    }
+    /// The daily rest that would complete the day now: the second part of a
+    /// split rest, a reduced rest while any is left, else the full rest.
+    fn daily_rest_now(&self, clock: &RestClock) -> Option<f64> {
+        let full = self.daily_rest_s?;
+        if clock.daily_part {
+            if let Some([_, b]) = self.split_daily_rest_s {
+                return Some(b);
+            }
+        }
+        if clock.reductions > 0 {
+            if let Some(r) = self.reduced_daily_rest_s {
+                return Some(r.min(full));
+            }
+        }
+        Some(full)
     }
     /// The pause to take before driving `driving` seconds: `Some(None)` when
     /// none is needed, `Some(Some(s))` for a break or daily rest of `s`
-    /// seconds, `None` when the leg alone exceeds a limit (or exceeds the daily
-    /// limit without a declared daily rest).
+    /// seconds, `None` when no pause can make the leg legal (it alone exceeds
+    /// a limit, the week's driving would exceed its cap, or the day's limit
+    /// without a declared daily rest). A day that can still be extended is
+    /// extended rather than ended.
     pub fn pause_before(&self, clock: &RestClock, driving: f64) -> Option<Option<f64>> {
-        let daily = self.max_daily_driving_s.unwrap_or(f64::INFINITY);
-        if driving > self.max_continuous_driving_s + EPS || driving > daily + EPS {
+        let longest_day = self.daily_cap(clock.extended || clock.extensions > 0);
+        if driving > self.max_continuous_driving_s + EPS
+            || driving > longest_day + EPS
+            || clock.week + driving > self.weekly_cap() + EPS
+        {
             return None;
         }
-        if clock.today + driving > daily + EPS {
-            return self.daily_rest_s.map(Some);
+        if clock.today + driving > self.daily_cap(clock.extended || clock.extensions > 0) + EPS {
+            return self.daily_rest_now(clock).map(Some);
         }
         if clock.since_break + driving > self.max_continuous_driving_s + EPS {
-            return Some(Some(self.break_s));
+            let rest = match self.split_break_s {
+                Some([_, b]) if clock.break_part => b,
+                _ => self.break_s,
+            };
+            return Some(Some(rest));
         }
         Some(None)
     }
-    /// Count `driving` seconds; false when a limit is exceeded.
+    /// Count `driving` seconds, extending the day when its normal limit is
+    /// passed and an extension is left; false when a limit is exceeded.
     pub fn drive(&self, clock: &mut RestClock, driving: f64) -> bool {
         clock.since_break += driving;
         clock.today += driving;
+        clock.week += driving;
+        if clock.today > self.daily_cap(false) + EPS && !clock.extended {
+            if clock.extensions == 0 || self.extended_daily_driving_s.is_none() {
+                return false;
+            }
+            clock.extensions -= 1;
+            clock.extended = true;
+        }
         clock.since_break <= self.max_continuous_driving_s + EPS
-            && self
-                .max_daily_driving_s
-                .is_none_or(|m| clock.today <= m + EPS)
+            && clock.today <= self.daily_cap(clock.extended) + EPS
+            && clock.week <= self.weekly_cap() + EPS
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
