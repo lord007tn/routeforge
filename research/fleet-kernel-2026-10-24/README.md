@@ -452,7 +452,8 @@ so on large time-window instances speed buys quality directly.
   requests, where a vehicle costs 100 against 1 per metre, and opening distant
   vehicles for hard jobs left far more work unassigned (syn25k 604–653 instead
   of 183, syn100k up to 26,380 instead of 10,018, 20 s); with it, both match
-  0.4.0.
+  0.4.0. The trap needs a dozen used routes whose cheap positions all fail in
+  replay, so the regional benchmark rather than a unit test covers it.
 - **Kept on purpose: a biased duration estimate.** The insertion screen's
   duration push counts the next stop's own wait twice. Correcting it ranks
   positions before waiting stops, where routes have slack, later, so fewer of

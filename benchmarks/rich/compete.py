@@ -253,16 +253,27 @@ def pyvrp(p: dict, seconds: float) -> list[dict]:
     T, D = p["_time"], p["_dist"]
     coords = p["travel"]["coordinates_m"]
     m = pv.Model()
-    used = sorted({s["loc"] for s in nodes} | {v["start"] for v in vehicles} | {v["end"] for v in vehicles})
+    used = sorted({s["loc"] for s in nodes} | {v["start"] for v in vehicles} | {v["end"] for v in vehicles}
+                  | {v["reload"].get("location", v["start"]) for v in vehicles if v.get("reload")})
     location = {i: m.add_location(x=coords[i][0], y=coords[i][1]) for i in used}
     depot_of = {i: m.add_depot(location[i]) for i in sorted({v["start"] for v in vehicles} | {v["end"] for v in vehicles})}
+    # PyVRP charges a depot's service duration at the start of every trip from
+    # it: reloads use their own depot at the same place, with the loading time,
+    # so first trips and vehicles that never reload start without it.
+    reload_depot: dict[tuple[int, int], object] = {}
+    for v in vehicles:
+        if v.get("reload"):
+            key = (v["reload"].get("location", v["start"]), int(math.ceil(v["reload"].get("service_s", 0))))
+            if key not in reload_depot:
+                reload_depot[key] = m.add_depot(location[key[0]], service_duration=key[1])
     # No skills in the open-source edition: emulate the fridge skill with two
     # routing profiles. Vehicles without a fridge use a profile whose edges into
     # cold-delivery locations take longer than any shift.
     every, plain = m.add_profile(name="fridge"), m.add_profile(name="plain")
     key_of = lambda v: (v["start"], v["end"], tuple(v["capacity"]), v["shift"]["start_s"], v["shift"]["end_s"],
                         v.get("max_route_duration_s"), vehicle_skill(v), rates(p, v),
-                        (v.get("reload") or {}).get("max_trips", 0) if v.get("reload") else None)
+                        (v["reload"].get("max_trips", 0), v["reload"].get("location", v["start"]),
+                         int(math.ceil(v["reload"].get("service_s", 0)))) if v.get("reload") else None)
     groups: dict[tuple, int] = {}
     for veh in vehicles:
         groups[key_of(veh)] = groups.get(key_of(veh), 0) + 1
@@ -274,10 +285,10 @@ def pyvrp(p: dict, seconds: float) -> list[dict]:
             extra = {"fixed_cost": int(round(fixed * scale)), "unit_distance_cost": int(round(per_m * scale)),
                      "unit_duration_cost": int(round(per_s * scale))}
         if trips is not None:
-            # A reload at the vehicle's own depot, as RouteForge's default.
-            extra["reload_depots"] = [depot_of[start]]
-            if trips:
-                extra["max_reloads"] = trips - 1
+            max_trips, at, loading = trips
+            extra["reload_depots"] = [reload_depot[(at, loading)]]
+            if max_trips:
+                extra["max_reloads"] = max_trips - 1
         types.append(m.add_vehicle_type(
             num_available=count, capacity=[int(c) for c in cap], start_depot=depot_of[start], end_depot=depot_of[end],
             tw_early=int(s0), tw_late=int(s1), shift_duration=int(dur) if dur else int(s1 - s0),

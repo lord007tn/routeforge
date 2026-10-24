@@ -11,11 +11,13 @@ solvers on the standard academic instances for vehicle routing with time windows
 | [Google OR-Tools](https://github.com/google/or-tools) | 9.15.6755 | Apache-2.0 | Routing library: cheapest insertion (PDPTW) or cheapest arc (VRPTW), then guided local search |
 | [VROOM](https://github.com/VROOM-Project/vroom) via [pyvroom](https://github.com/VROOM-Project/pyvroom) | pyvroom 1.15.2 | BSD-2-Clause | Exploration level 5 (its maximum), stopped at the time budget |
 
-Results: [docs/results/2026-10-24/classic](../../docs/results/2026-10-24/classic/README.md)
+Results: [docs/results/0.5.0/classic](../../docs/results/0.5.0/classic/README.md)
 (`summary.md`, per-instance `instances.csv`, solver versions). Over 184 instances
-the mean gap to the best-known solutions is 0.18% for PyVRP, 0.41% for
-RouteForge, 2.33% for VROOM and 6.51% for OR-Tools; RouteForge leads on the
-400–1,000-customer pickup-and-delivery sets.
+the mean gap to the best-known solutions is 0.18% for PyVRP, 0.20% for
+RouteForge 0.5.0, 2.33% for VROOM and 6.51% for OR-Tools; RouteForge reaches the
+best-known solution on the most instances (135) and leads on Solomon VRPTW and
+on the 400–1,000-customer pickup-and-delivery sets. The 0.4.0 run is in
+[docs/results/2026-10-24/classic](../../docs/results/2026-10-24/classic/README.md).
 
 ## Instances and conventions
 

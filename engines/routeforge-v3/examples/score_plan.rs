@@ -168,6 +168,8 @@ fn main() {
     let mut causes: BTreeMap<String, usize> = BTreeMap::new();
     let mut seen = HashSet::new();
     let (mut served, mut feasible_jobs, mut feasible_routes, mut km) = (0, 0, 0, 0.);
+    // Executable routes priced by the problem's objective at each vehicle's rates.
+    let mut cost = 0.;
     let (mut salvaged, mut salvaged_km) = (0, 0.);
     for r in plan.routes.iter().filter(|r| !r.stops.is_empty()) {
         let Some(v) = p.vehicles.iter().position(|x| x.id == r.vehicle_id) else {
@@ -199,6 +201,7 @@ fn main() {
             match timed(&p, &net, &mut timer, v, &r.stops, &r.reload_before) {
                 Ok(route) => {
                     km += route.distance_m / 1000.;
+                    cost += route.objective_cost;
                     None
                 }
                 Err(failure) => Some(failure),
@@ -232,6 +235,7 @@ fn main() {
             "infeasible_routes": routes - feasible_routes,
             "jobs_on_feasible_routes": feasible_jobs,
             "feasible_km": (km * 10.).round() / 10.,
+            "feasible_cost": (cost * 10.).round() / 10.,
             "jobs_after_dropping_violations": salvaged,
             "km_after_dropping_violations": ((km + salvaged_km) * 10.).round() / 10.,
             "failures": causes,

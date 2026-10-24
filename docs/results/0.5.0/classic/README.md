@@ -10,7 +10,7 @@ seed 1, each later run replacing the earlier one's rows for its solvers:
 |---|---|---|
 | First (24 Oct, 07:30–08:45 UTC+1) | PyVRP 0.14.1, OR-Tools 9.15.6755 | |
 | Second (08:45–09:20) | VROOM 1.15.2 (time limit set to the budget) | |
-| Third (24 Oct, afternoon) | RouteForge 0.5.0 | sha256 `6df0de6fd3c75513e7a2e303e8718dfd67a8eb16a1b0328a8c099bde964e16cd` |
+| Third (24 Oct, afternoon) | RouteForge 0.5.0 | sha256 `7b7e3945c19c500b10703420a0c044de4e0db04736fc367c84eec429a2e226f2` |
 
 The competitor rows are those of the [0.4.0 comparison](../../2026-10-24/classic/README.md):
 same instances, budgets, lanes and solver versions ([`versions.json`](versions.json)).

@@ -100,35 +100,52 @@ convention, so we always state ours ([benchmarks/compare](../benchmarks/compare/
 
 ## 7. Where RouteForge stands
 
-Measured, on one core with matched budgets and an independent checker:
+Measured, on one core with matched budgets and an independent checker
+(RouteForge 0.5.0):
 
 * **Classic VRPTW and PDPTW** (184 instances, one core, 10–100 s;
-  [full tables](../docs/results/2026-10-24/classic/summary.md)): mean gap to the
-  best-known solutions 0.41% for RouteForge, 0.18% for PyVRP, 2.33% for VROOM and
-  6.51% for OR-Tools. RouteForge is ahead of PyVRP on Li and Lim instances with
-  400–1,000 customers (0.08% against 0.19%) and behind it on Gehring and
-  Homberger VRPTW of that size (2.06% against 0.66%). Head to head, RouteForge
-  wins 144 instances against OR-Tools (1 loss) and 106 against VROOM (6 losses).
-* **Rich fleet requests** (5k–100k jobs with fuel, passengers, cargo, drivers,
-  transfers and live state): no other solver in the comparison can express the
-  full requests. RouteForge serves every job at 5k, all but one or two at 10k, 99.3%
-  at 25k with the road matrix, and degrades gracefully to 81–91% at 100k on one core
-  in 20 s ([docs/results/2026-10-24](../docs/results/2026-10-24/)).
-* **Scale:** parallel spatial partitions reach 47.5% of a 1M-stop synthetic
-  request with 16 workers in 60 s. This is partial coverage, not a solved instance.
+  [full tables](../docs/results/0.5.0/classic/summary.md)): mean gap to the
+  best-known solutions 0.20% for RouteForge, 0.18% for PyVRP, 2.33% for VROOM
+  and 6.51% for OR-Tools. RouteForge reaches the best-known solution on 135
+  instances (PyVRP 124) and wins 38 instances against PyVRP for 23 losses. It is
+  ahead on Solomon VRPTW and on Li and Lim instances with 400–1,000 customers
+  (0.05% against 0.19%), and behind on Gehring and Homberger VRPTW of that size
+  (0.81% against 0.66%), where PyVRP's hybrid genetic search with
+  penalised infeasibility remains stronger. The gain over 0.4.0 (0.41%) comes
+  from a granular local search, in the spirit of HGS's moves (Vidal et al.,
+  2013b; Vidal, 2022), applied after every string-removal ruin and recreate.
+* **Rich fleets** (generated city and regional fleets with every constraint
+  family; [city](../docs/results/0.5.0/rich-city/summary.md),
+  [regional](../docs/results/0.5.0/rich-regional/summary.md)): every RouteForge
+  route is executable; the other solvers, given what they can express, plan
+  routes of which 30–50% of the jobs can run in the city fleets. With multi-trip
+  vans, per-vehicle prices and EU driving rules RouteForge serves every job of
+  the regional fleets; PyVRP, which models reloads and prices, serves as many at
+  250–500 jobs, and RouteForge's plans cost 4–10% less under the declared prices.
+* **Live fleet requests** (5k–100k jobs with fuel, passengers, cargo, drivers,
+  transfers and live state, 20 s on one core): every job at 5k, all but two at
+  10k, 99.4% at 25k with the road matrix, 78–90% at 100k
+  ([fleet runs](../docs/results/0.5.0/fleet-serial.csv)); level with 0.4.0,
+  since local search does not apply to these routes yet.
+* **Scale:** parallel spatial partitions serve 82%, 68% and 51% of synthetic
+  requests with 250k, 500k and 1M stops with 16 workers in 60 s
+  ([runs](../docs/results/0.5.0/scale-partitions.csv)), as 0.4.0 did. This is
+  partial coverage, not a solved instance.
 
 The combination is what we believe is distinctive: every attribute in section 4 in
 one model, live replanning with custody and accepted prefixes, and a verifier that
-replays every published plan independently of the search. We do not claim
-state-of-the-art quality on the classic benchmarks.
+replays every published plan independently of the search.
 
 ## 8. Open problems for RouteForge
 
-* Classic VRPTW quality at 400–1,000 customers: add route-based local search
-  (relocate, 2-opt\*, SWAP\*) and concatenation-based timing to the kernel.
-* Driver rules: en-route rest areas, split and reduced breaks, weekly limits and
-  duty-time limits; driver relocation between vehicles.
-* Multi-trip reloads and per-vehicle cost rates.
+* Gehring and Homberger VRPTW at 400–1,000 customers (R2, RC1): population-based
+  diversity, or penalised infeasible search, on top of the local search.
+* Local search for pickup-and-delivery pairs and for rich routes (fuel, rest
+  rules, drivers), which needs pair moves and concatenation-based timing for
+  those attributes.
+* Driver rules: duty-time (working-time directive) limits, weekly rests,
+  multi-manning and driver relocation between vehicles.
+* Reloads: returns of picked-up goods to the depot and depot opening hours.
 * Full coverage at 25k–100k within 20 s on one core, and at 1M with many cores.
 
 ## References

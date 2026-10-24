@@ -5,7 +5,7 @@ contracts. The [repository README](../../README.md) is the place to start.
 
 | Document | Contents |
 |---|---|
-| [INPUT.md](INPUT.md) | JSON problem contract: units, vehicles, jobs, windows, places, fuel, travel, objective, output |
+| [INPUT.md](INPUT.md) | JSON problem contract: units, vehicles (costs, reloads), jobs, windows, places, fuel, rest areas, travel, objective, output |
 | [PROFILES.md](PROFILES.md) | Problem profiles (VRPTW, MDVRPTW, DARP, ...) and their extra rules |
 | [DRIVERS.md](DRIVERS.md) | Driver calendars, handovers, passenger groups, driving and rest rules |
 | [CARGO.md](CARGO.md) | Cargo classes, incompatible goods, equipment and temperature ranges |
