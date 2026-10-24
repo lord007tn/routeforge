@@ -8,7 +8,7 @@ two runs on the same machine, the same six pinned CPUs and the same protocol
 | Run | Solvers | RouteForge binary |
 |---|---|---|
 | First (07:30–08:45 UTC+1) | PyVRP, OR-Tools | (RouteForge and VROOM runs superseded) |
-| Second (08:45–09:20) | RouteForge, VROOM | commit `c4b67c6`, sha256 `d24682075d4d4e4b4e9598eadc1a061f95d6d3a82e9c62fed34fd226f0a3f1d6` |
+| Second (08:45–09:20) | RouteForge, VROOM | the 0.4.0 search, sha256 `d24682075d4d4e4b4e9598eadc1a061f95d6d3a82e9c62fed34fd226f0a3f1d6` |
 
 The second run replaced RouteForge with the string-removal kernel and re-ran
 VROOM with its time limit set to the budget: in the first run VROOM had no time
