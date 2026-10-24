@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "locations": [
+    "depot",
+    "pickup",
+    "drop"
+  ],
+  "resources": [
+    "seats",
+    "weight_kg"
+  ],
+  "travel": {
+    "kind": "matrix",
+    "distances_m": [
+      [
+        0,
+        1000,
+        2500
+      ],
+      [
+        1100,
+        0,
+        1500
+      ],
+      [
+        2400,
+        1600,
+        0
+      ]
+    ],
+    "durations_s": [
+      [
+        0,
+        100,
+        250
+      ],
+      [
+        110,
+        0,
+        150
+      ],
+      [
+        240,
+        160,
+        0
+      ]
+    ]
+  },
+  "vehicles": [
+    {
+      "id": "female-bus",
+      "start": 0,
+      "end": 0,
+      "shift": {
+        "start_s": 0,
+        "end_s": 7200
+      },
+      "capacity": [
+        20,
+        1000
+      ],
+      "allowed_passenger_groups": [
+        "female"
+      ],
+      "no_mixed_passengers": true,
+      "fuel": {
+        "tank_l": 60,
+        "initial_l": 40,
+        "reserve_l": 5,
+        "litres_per_km": 0.2
+      },
+      "max_stops": 30
+    }
+  ],
+  "jobs": [
+    {
+      "id": "group-A",
+      "passenger_group": "female",
+      "activities": [
+        {
+          "id": "board",
+          "kind": "pickup",
+          "load_change": [
+            3,
+            30
+          ],
+          "places": [
+            {
+              "location": 1,
+              "service_s": 30,
+              "windows": [
+                {
+                  "start_s": 300,
+                  "end_s": 900
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "alight",
+          "kind": "delivery",
+          "load_change": [
+            -3,
+            -30
+          ],
+          "places": [
+            {
+              "location": 2,
+              "service_s": 30,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 100
+                },
+                {
+                  "start_s": 600,
+                  "end_s": 1800
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "kind": "traffic",
+      "start_s": 0,
+      "end_s": 600,
+      "duration_multiplier": 1.25,
+      "source": "synthetic example"
+    }
+  ],
+  "config": {
+    "time_limit_ms": 1000,
+    "max_iterations": 100,
+    "allow_partial": false
+  },
+  "provenance": {
+    "matrix_source": "synthetic directed matrix demonstration",
+    "traffic_source": "synthetic example"
+  }
+}

@@ -1,0 +1,250 @@
+--- a/engines/routeforge-v3/src/solver.rs
++++ b/engines/routeforge-v3/src/solver.rs
+@@ -1160,6 +1160,206 @@
+                 route,
+             })
+     }
++    fn simple_coverage_pair(&self, job: usize, block: &[StopRef]) -> bool {
++        let request = &self.p.jobs[job];
++        block.len() == 2
++            && request.activities[block[0].activity].kind == ActivityKind::Pickup
++            && request.activities[block[1].activity].kind == ActivityKind::Delivery
++            && request
++                .activities
++                .iter()
++                .all(|activity| activity.places.len() == 1)
++            && (0..self.p.resources.len()).all(|dimension| request.initial(dimension) <= EPS)
++    }
++
++    fn wide_depot_pair(&self, vehicle: usize, block: &[StopRef]) -> bool {
++        let v = &self.p.vehicles[vehicle];
++        self.p.jobs[block[0].job].activities[block[0].activity].places[0].location == v.start
++            && block.iter().all(|stop| {
++                self.p.jobs[stop.job].activities[stop.activity].places[0]
++                    .windows
++                    .iter()
++                    .any(|window| {
++                        window.start_s <= v.shift.start_s && window.end_s >= v.shift.end_s
++                    })
++            })
++    }
++
++    /// Consider the whole generic backlog before expensive geometric repair.
++    /// Only future pairs enter this sweep; all admissions use the full scheduler.
++    fn temporal_pair_sweep(&mut self, state: &mut State, pending: &mut Vec<usize>) -> Vec<usize> {
++        if detailed_pair_search(&self.p.config, 0, pending.len())
++            || self.expired()
++            || pending.iter().any(|&job| self.frozen[job])
++        {
++            return Vec::new();
++        }
++        let mut generic = Vec::new();
++        for &job in pending.iter() {
++            if self.expired() {
++                break;
++            }
++            let block = self.job_block(job);
++            if self.simple_coverage_pair(job, &block)
++                && !self.eligible[job].is_empty()
++                && self.eligible[job]
++                    .iter()
++                    .all(|&vehicle| !self.wide_depot_pair(vehicle, &block))
++            {
++                generic.push((job, block));
++            }
++        }
++        if detailed_pair_search(&self.p.config, 0, generic.len()) {
++            return Vec::new();
++        }
++        let mut caches: Vec<_> = state
++            .routes
++            .iter()
++            .enumerate()
++            .map(|(vehicle, route)| self.coverage_route(vehicle, route))
++            .collect();
++        let limit = self.p.config.candidate_vehicles.clamp(1, 4);
++        let budget = coverage_pair::PairBudget {
++            deadline: self.deadline,
++            per_window: true,
++        };
++        let mut accepted = HashSet::new();
++        let diagnostics = std::env::var_os("ROUTEFORGE_DIAGNOSTICS").is_some();
++        let mut started = 0usize;
++        let compare = |a: &(usize, coverage_pair::OwnerHint),
++                       b: &(usize, coverage_pair::OwnerHint)| {
++            a.1.proximity_s
++                .total_cmp(&b.1.proximity_s)
++                .then(a.1.finish_hint_s.total_cmp(&b.1.finish_hint_s))
++                .then(a.1.estimate.total_cmp(&b.1.estimate))
++                .then(a.0.cmp(&b.0))
++        };
++        for (job, block) in &generic {
++            if self.expired() {
++                break;
++            }
++            if diagnostics {
++                started += 1;
++            }
++            let mut owners = Vec::new();
++            let mut empty = None;
++            for &vehicle in self.eligible[*job].iter() {
++                if self.expired() {
++                    break;
++                }
++                let old = &state.routes[vehicle];
++                if self.wide_depot_pair(vehicle, block)
++                    || self.p.vehicles[vehicle]
++                        .max_stops
++                        .is_some_and(|n| old.stops.len() + 2 > n)
++                {
++                    continue;
++                }
++                let Some(index) = caches[vehicle]
++                    .pair_index
++                    .get_or_init(|| coverage_pair::RouteIndex::new(self.p, vehicle, old))
++                    .as_ref()
++                else {
++                    continue;
++                };
++                let item = (
++                    vehicle,
++                    index.owner_hint(self.p, &self.net, vehicle, block, self.deadline),
++                );
++                if old.stops.is_empty()
++                    && empty
++                        .as_ref()
++                        .is_none_or(|prior| compare(&item, prior) == Ordering::Less)
++                {
++                    empty = Some(item);
++                }
++                owners.push(item);
++            }
++            owners.sort_by(compare);
++            owners.truncate(limit);
++            if let Some(item) = empty {
++                if !owners.iter().any(|owner| owner.0 == item.0) {
++                    if owners.len() == limit {
++                        owners.pop();
++                    }
++                    owners.push(item);
++                    owners.sort_by(compare);
++                }
++            }
++            'owners: for (vehicle, _) in owners {
++                if self.expired() {
++                    break;
++                }
++                let old = &state.routes[vehicle];
++                let mut plans = if old.stops.is_empty() {
++                    Vec::new()
++                } else {
++                    caches[vehicle]
++                        .pair_index
++                        .get()
++                        .and_then(Option::as_ref)
++                        .map_or_else(Vec::new, |index| {
++                            index.plans(self.p, &self.net, vehicle, block, budget)
++                        })
++                };
++                plans.sort_by(|a, b| {
++                    a.finish_hint_s
++                        .total_cmp(&b.finish_hint_s)
++                        .then(a.estimate.total_cmp(&b.estimate))
++                        .then(a.pickup_gap.cmp(&b.pickup_gap))
++                        .then(a.delivery_gap.cmp(&b.delivery_gap))
++                });
++                let mut candidate = None;
++                for plan in plans {
++                    if self.expired() {
++                        break 'owners;
++                    }
++                    let mut sequence = old.stops.clone();
++                    sequence.insert(plan.delivery_gap, block[1]);
++                    sequence.insert(plan.pickup_gap, block[0]);
++                    if let Some(found) = self.coverage_candidate(vehicle, old, &sequence) {
++                        candidate = Some(found);
++                        break;
++                    }
++                }
++                if candidate.is_none() && !self.expired() {
++                    let mut sequence = old.stops.clone();
++                    sequence.extend_from_slice(block);
++                    candidate = self.coverage_candidate(vehicle, old, &sequence);
++                }
++                if let Some(candidate) = candidate {
++                    caches[vehicle] = self.coverage_route(vehicle, &candidate.route);
++                    state.routes[vehicle] = candidate.route;
++                    accepted.insert(*job);
++                    break;
++                }
++            }
++        }
++        let remaining = generic.len() - accepted.len();
++        let defer = !detailed_pair_search(&self.p.config, 0, remaining);
++        let generic_ids: HashSet<_> = generic.iter().map(|(job, _)| *job).collect();
++        let mut deferred = Vec::new();
++        pending.retain(|job| {
++            if accepted.contains(job) {
++                false
++            } else if defer && generic_ids.contains(job) {
++                deferred.push(*job);
++                false
++            } else {
++                true
++            }
++        });
++        if diagnostics {
++            eprintln!(
++                "{}",
++                serde_json::json!({"event":"temporal_pair_sweep",
++                "pending":generic.len(),"started":started,"accepted":accepted.len(),
++                "never_started":generic.len()-started,"deferred":deferred.len()})
++            );
++        }
++        deferred
++    }
++
+     /// Cover the fleet using bounded cost or absolute-finish owner ranking.
+     /// Every committed sequence passes the full rich scheduler.
+     fn append_construct(&mut self, state: &mut State, order: CoverageOrder) -> CoverageOutcome {
+@@ -1262,11 +1462,7 @@
+                 continue;
+             }
+             let request = &self.p.jobs[job];
+-            let simple_pair = block.len() == 2
+-                && request.activities[block[0].activity].kind == ActivityKind::Pickup
+-                && request.activities[block[1].activity].kind == ActivityKind::Delivery
+-                && request.activities.iter().all(|a| a.places.len() == 1)
+-                && (0..self.p.resources.len()).all(|d| request.initial(d) <= EPS);
++            let simple_pair = self.simple_coverage_pair(job, &block);
+             let compare =
+                 |a: &(usize, f64, f64, usize, Vec<coverage_pair::PairPlan>),
+                  b: &(usize, f64, f64, usize, Vec<coverage_pair::PairPlan>)| {
+@@ -1291,16 +1487,7 @@
+                 {
+                     continue;
+                 }
+-                let wide_depot_pair = simple_pair
+-                    && request.activities[block[0].activity].places[0].location == v.start
+-                    && block.iter().all(|stop| {
+-                        request.activities[stop.activity].places[0]
+-                            .windows
+-                            .iter()
+-                            .any(|window| {
+-                                window.start_s <= v.shift.start_s && window.end_s >= v.shift.end_s
+-                            })
+-                    });
++                let wide_depot_pair = simple_pair && self.wide_depot_pair(vehicle, &block);
+                 let pair_plans = if old.stops.is_empty() {
+                     // There is only one pair sequence on an empty route.
+                     Vec::new()
+@@ -1988,6 +2175,9 @@
+                         })
+                 })
+         });
++        if focus.is_none() && self.p.has_advanced_constraints() {
++            deferred.extend(self.temporal_pair_sweep(state, &mut pending));
++        }
+         let mut failed = Vec::new();
+         while !pending.is_empty() && !self.expired() {
+             let batch_size = if fast_construction {

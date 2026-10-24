@@ -1,0 +1,5 @@
+case,kernel,engine,required,unassigned,distance_km,wall_s,valid_replan,dispatchable,locked_activities,retained_assignments,reassigned_jobs,previously_assigned_now_unassigned,newly_assigned_jobs,changed_successors
+live10k,unset,cleanup-branch,3807,3,19089,21.19,true,False,287,3739,49,0,16,603
+live10k,unset,native-constraints,3807,3,19089,20.83,true,False,287,3737,51,0,16,611
+live10k,auto,cleanup-branch,3807,3,18605,19.93,true,False,287,3392,396,0,16,3856
+live10k,auto,native-constraints,3807,3,18615,20.03,true,False,287,3399,389,0,16,3804

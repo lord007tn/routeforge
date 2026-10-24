@@ -1,0 +1,57 @@
+{
+  "schema": "fleet-business-scenario-catalog-research-v1",
+  "synthetic": true,
+  "solver_schema_compatible": false,
+  "status": "proposed_business_cases_not_solver_acceptance_results",
+  "cases": [
+    {
+      "name": "mixed-fleet",
+      "motivation": "One operator dispatches refrigerated groceries, general cargo and separate passenger fleets.",
+      "intent": "Combine all catalogues without treating feasibility, revenue or driver availability as interchangeable.",
+      "expected": "Contains explicitly marked infeasible mandatory requests; must produce conflict explanations or a nondispatchable diagnostic."
+    },
+    {
+      "name": "cold-chain",
+      "motivation": "Chilled groceries need 2 to 8 Celsius throughout transport, not just at pickup.",
+      "intent": "Reject temperature, loaded-time and loaded-distance violations independently; thermal failure requires recovery.",
+      "expected": "A maintained 2 to 8 Celsius compartment is locally compatible; a frozen compartment is not. No full-route feasibility claim."
+    },
+    {
+      "name": "passenger",
+      "motivation": "Employee transport includes female-only and male-only buses, flexible nonmixed buses and mixed buses.",
+      "intent": "Separate eligibility from simultaneous onboard nonmix; count pickup and drop service, seats and driver availability.",
+      "expected": "Sequential opposite-group trips may share a nonmixed bus after complete unloading; concurrent opposite-group carriage may not."
+    },
+    {
+      "name": "cargo-compatibility",
+      "motivation": "Food and hazardous goods may not share an unisolated compartment during carriage.",
+      "intent": "Compatibility depends on overlap and verified physical isolation; do not impose a permanent route-wide ban by accident.",
+      "expected": "Conflict pairs are symmetric. Separate trips or certified isolated compartments can avoid the shared-compartment conflict, subject to vehicle eligibility."
+    },
+    {
+      "name": "split-contract",
+      "motivation": "A supermarket replenishment contract has two parts carried by distinct vehicles within a common completion span.",
+      "intent": "Count 50000 cents once only when both parts arrive, on at least two vehicles, by the deadline and within 1800 seconds of one another.",
+      "expected": "One part earns zero contract revenue; same-vehicle completion does not satisfy this contract; partial costs still exist."
+    },
+    {
+      "name": "disruption",
+      "motivation": "A working mixed fleet receives traffic closures, heat and rain, uncertain GPS, cancellations, new jobs, service delays, capacity reductions and handovers.",
+      "intent": "Reveal events causally; preserve physical onboard load and committed work; require safe hold or explicit recovery if immediate feasibility is lost.",
+      "expected": "Reoptimizing cannot undo executed activities, teleport cargo or drivers, or erase overload by decrementing the onboard quantity."
+    },
+    {
+      "name": "infeasible",
+      "motivation": "An indivisible item is accidentally configured with two disjoint simultaneous temperature obligations.",
+      "intent": "Return a precise requirement conflict instead of violating a hard constraint or claiming every input can be served.",
+      "expected": "Mandatory requests cannot all be served under these contradictory requirements. Revenue does not override hard rules."
+    }
+  ],
+  "scale_ladder": [
+    {"initial_jobs": 300, "events": 120, "vehicles": 40, "purpose": "inspect and test intent"},
+    {"initial_jobs": 1000, "events": 1000, "vehicles": 120, "purpose": "future integration acceptance"},
+    {"initial_jobs": 10000, "events": 10000, "vehicles": 1000, "purpose": "future rolling-horizon and sparse-travel experiments"},
+    {"initial_jobs": 1000000, "events": 1000000, "vehicles": 10000, "purpose": "stream generation and ingestion measurement only"}
+  ],
+  "scale_evidence": "No generation or solver benchmark is implied by this catalogue; record actual commands, receipts, elapsed time and peak memory separately."
+}

@@ -1,0 +1,33 @@
+[
+  {
+    "name": "vrp",
+    "url": "https://github.com/reinterpretcat/vrp.git",
+    "revision": "e49bee0eccb9d732d0e020d7f9bbbb378e2de2bc",
+    "license_observation": "Apache-2.0",
+    "agents_files": [],
+    "license_sha256": "774c6a6f066c1e14367e721ee7f0607821ec3ffd28e9dfc6e0662cbfe78b6f5a"
+  },
+  {
+    "name": "euro-neurips-vrp-2022-quickstart",
+    "url": "https://github.com/ortec/euro-neurips-vrp-2022-quickstart.git",
+    "revision": "77a1a24e6b30baf3aab8931c020302c3975ca77e",
+    "license_observation": "MIT code; instances CC BY-NC 4.0",
+    "agents_files": [],
+    "license_sha256": "1f265f4d0a87fcd88c3ce06b905f83c6570374d5de4b88f648c095aa72ebd1ea"
+  },
+  {
+    "name": "euro-meets-neurips-2022",
+    "url": "https://github.com/tumBAIS/euro-meets-neurips-2022.git",
+    "revision": "e90e91008ff2c447f5c6a5b1102efac8060bcce1",
+    "license_observation": "MIT",
+    "agents_files": [],
+    "license_sha256": "b9b08aebc6cfd7ed797300ed36c04011410430d470e4749599036e67a4e22afb"
+  },
+  {
+    "name": "RegretPolicy_DVRPTW",
+    "url": "https://github.com/PeterDieter/RegretPolicy_DVRPTW.git",
+    "revision": "18bde1217ae1479804faf23019ee46c9fe7c8d0f",
+    "license_observation": "No top-level LICENSE found; independent ideas/source inspection only",
+    "agents_files": []
+  }
+]

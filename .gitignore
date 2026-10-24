@@ -1,0 +1,54 @@
+# Regenerable build and dependency state.
+**/target/
+**/bin/
+.cache/
+**/.venv/
+**/__pycache__/
+*.pyc
+**/CMakeFiles/
+**/CMakeCache.txt
+**/cmake_install.cmake
+node_modules/
+third_party/
+benchmarks/native/
+benchmarks/pinned/
+benchmarks/dependencies/
+
+# Historical source/report exceptions are explicitly tracked in the initial snapshot.
+# Keep future unreviewed local runs out of version control.
+/work/
+/results/
+/outputs/
+**/benchmark-output/
+**/benchmarks/datasets/
+**/benchmarks/runs/
+datasets/canonical/
+datasets/originals/
+datasets/raw/
+datasets/generated/
+*.jsonl
+*.log
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.exe
+*.dll
+*.so
+*.o
+*.a
+*.rlib
+*.rmeta
+*.out
+*.tmp
+
+# Local credentials and machine configuration.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+Thumbs.db

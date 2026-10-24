@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use RouteForge in your work, please cite it as below."
+title: "RouteForge: feasibility-first rich vehicle routing and live replanning"
+type: software
+authors:
+  - name: "RouteForge contributors"
+version: "0.4.0"
+license: MIT
+abstract: >-
+  A Rust engine for rich vehicle routing and live replanning: pickup and
+  delivery with multiple time windows, passengers and cargo, drivers with
+  driving and rest rules, fuel and refuelling, time-dependent travel and
+  synchronized transfers. Every published plan is checked by an independent
+  replay verifier.
+keywords:
+  - vehicle routing
+  - VRPTW
+  - pickup and delivery
+  - dial-a-ride
+  - rich vehicle routing
+  - dynamic vehicle routing
+  - hours of service
+  - metaheuristics

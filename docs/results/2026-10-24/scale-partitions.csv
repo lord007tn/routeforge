@@ -1,0 +1,9 @@
+case,workers,time_limit_s,variant,required,unassigned,served,served_pct,wall_s,peak_rss_kb,valid_replan
+s100k,16,20,"one round + global repair, 20k-job threshold",48503,7862,40641,83.8,23.30,979420,true
+l100k,16,20,"one round + global repair, 20k-job threshold",48503,6396,42107,86.8,23.55,1669352,true
+s250k,16,20,final,121252,32878,88374,72.9,16.43,1892116,true
+s500k,16,20,final,242502,109525,132977,54.8,21.44,3338856,true
+s1m,16,20,final,485002,325249,159753,32.9,32.00,6054592,true
+s250k,16,60,final,121252,27758,93494,77.1,65.13,2606068,true
+s500k,16,60,final,242502,93360,149142,61.5,54.04,3534504,true
+s1m,16,60,final,485002,254848,230154,47.5,57.51,6472888,true

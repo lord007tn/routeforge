@@ -1,0 +1,7 @@
+# Bounded pure false-predicate cache
+
+This is an original isolated experiment from exact4409, inspired by the completed counts-only census (`../../results/competition-round5/predicate-shadow-census/COUNTS-RESULT.md`) and the [source audit](round5-failed-predicate-cache.md). It is separate from inline/fused/adaptive experiments. The pre-cost protocol (`../../results/competition-round5/predicate-cache/PROTOCOL.md`) fixes its evidence gates before measurements.
+
+Remember only the original geometric comparison's observed FALSE result for relocation before/after an immutable neighbor and direct singleton swap. Exact boundary IDs plus explicit source-singleton state reproduce the same expression without changing floating association. Current capacity feasibility and every subsequent random/operator opportunity still execute. A footprint hit can remain valid through remote edits and rollbacks; a changed footprint clears every bit. No complete move result is cached.
+
+The census found about2.3-2.5million hypothetical hits per5k/10k run but allocated all64 neighbors when only about12 slots/job were visited. This candidate allocates only the first Settings.neighbors.clamp(1,64) slots per anchor and uses original expressions beyond them. Entry layout is40bytes with ordinary usize keys/flags. Comparisons, writes and memory can still make this lose; matched constructor-inclusive CPU and separate native-quality gates are required. No superiority or production claim follows from source reasoning.

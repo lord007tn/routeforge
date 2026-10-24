@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "solomon-c101",
+      "path": "datasets/canonical/solomon-c101.json",
+      "jobs": 100,
+      "activities": 100,
+      "available_vehicles": 25,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "SINTEF benchmark c101.txt; abstract distance unit mapped to1000m and timeunit to60s; NOT real road data"
+      }
+    },
+    {
+      "id": "solomon-r101",
+      "path": "datasets/canonical/solomon-r101.json",
+      "jobs": 100,
+      "activities": 100,
+      "available_vehicles": 25,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "SINTEF benchmark r101.txt; abstract distance unit mapped to1000m and timeunit to60s; NOT real road data"
+      }
+    },
+    {
+      "id": "homberger-c1-1000",
+      "path": "datasets/canonical/homberger-c1-1000.json",
+      "jobs": 1000,
+      "activities": 1000,
+      "available_vehicles": 250,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "SINTEF benchmark c1_10_1.txt; abstract distance unit mapped to1000m and timeunit to60s; NOT real road data"
+      }
+    },
+    {
+      "id": "homberger-r1-1000",
+      "path": "datasets/canonical/homberger-r1-1000.json",
+      "jobs": 1000,
+      "activities": 1000,
+      "available_vehicles": 250,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "SINTEF benchmark r1_10_1.txt; abstract distance unit mapped to1000m and timeunit to60s; NOT real road data"
+      }
+    },
+    {
+      "id": "loggi-400",
+      "path": "datasets/canonical/loggi-400.json",
+      "jobs": 400,
+      "activities": 400,
+      "available_vehicles": 23,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "DIMACS Loggi actual symmetrized roadway distances Loggi-n401-k23.vrp; original10m unit converted to metres; durations synthetic12m/s and nonbinding horizon"
+      }
+    },
+    {
+      "id": "loggi-1000",
+      "path": "datasets/canonical/loggi-1000.json",
+      "jobs": 1000,
+      "activities": 1000,
+      "available_vehicles": 31,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "DIMACS Loggi actual symmetrized roadway distances Loggi-n1001-k31.vrp; original10m unit converted to metres; durations synthetic12m/s and nonbinding horizon"
+      }
+    },
+    {
+      "id": "li-lim-lc101",
+      "path": "datasets/canonical/li-lim-lc101.json",
+      "jobs": 53,
+      "activities": 106,
+      "available_vehicles": 25,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "SINTEF benchmark lc101.txt; abstract distance unit mapped to1000m and timeunit to60s; NOT real road data"
+      }
+    },
+    {
+      "id": "li-lim-lc1_10_1",
+      "path": "datasets/canonical/li-lim-lc1_10_1.json",
+      "jobs": 527,
+      "activities": 1054,
+      "available_vehicles": 250,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "SINTEF benchmark lc1_10_1.txt; abstract distance unit mapped to1000m and timeunit to60s; NOT real road data"
+      }
+    },
+    {
+      "id": "ghent1-10000-customers-500-vehicles",
+      "path": "datasets/canonical/ghent1-10000-customers-500-vehicles.json",
+      "jobs": 10000,
+      "activities": 10000,
+      "available_vehicles": 500,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "Published Ghent1 EUC_2D benchmark; nearest-integer edge costs; 10000 customers and 500 available vehicles; baseline12m/s durations synthetic, nonbinding windows"
+      }
+    },
+    {
+      "id": "ghent-prefix-5000-250-one-core",
+      "path": "datasets/canonical/ghent-prefix-5000-250-one-core.json",
+      "jobs": 5000,
+      "activities": 5000,
+      "available_vehicles": 250,
+      "source_kind": "public-benchmark",
+      "notes": {
+        "matrix_source": "Published Ghent1 EUC_2D benchmark; nearest-integer edge costs; 5000 customers and 250 available vehicles; baseline12m/s durations synthetic, nonbinding windows"
+      }
+    },
+    {
+      "id": "stress-10000-deliveries-10000-vehicles",
+      "path": "datasets/canonical/stress-10000-deliveries-10000-vehicles.json",
+      "jobs": 10000,
+      "activities": 10000,
+      "available_vehicles": 10000,
+      "source_kind": "synthetic",
+      "notes": {
+        "matrix_source": "synthetic planar benchmark",
+        "traffic_source": "synthetic",
+        "weather_source": "synthetic",
+        "valid_until_s": 21600.0,
+        "require_horizon_coverage": true
+      }
+    },
+    {
+      "id": "city-bus-10000-activities-1000-vehicles",
+      "path": "datasets/canonical/city-bus-10000-activities-1000-vehicles.json",
+      "jobs": 5000,
+      "activities": 10000,
+      "available_vehicles": 1000,
+      "source_kind": "synthetic-known-feasible-city",
+      "notes": {
+        "matrix_source": "SYNTHETIC planar city, seed 20261015; Euclidean metres rounded to 1m; not road data",
+        "require_horizon_coverage": true,
+        "traffic_source": "SYNTHETIC invented rush-hour speed/fuel bands; no live provider",
+        "valid_until_s": 86400,
+        "weather_source": "SYNTHETIC invented midday rain policy; no forecast/provider"
+      }
+    },
+    {
+      "id": "city-bus-10000-activities-10000-vehicles",
+      "path": "datasets/canonical/city-bus-10000-activities-10000-vehicles.json",
+      "jobs": 5000,
+      "activities": 10000,
+      "available_vehicles": 10000,
+      "source_kind": "synthetic-known-feasible-city",
+      "notes": {
+        "matrix_source": "SYNTHETIC planar city, seed 20261015; Euclidean metres rounded to 1m; not road data",
+        "require_horizon_coverage": true,
+        "traffic_source": "SYNTHETIC invented rush-hour speed/fuel bands; no live provider",
+        "valid_until_s": 86400,
+        "weather_source": "SYNTHETIC invented midday rain policy; no forecast/provider"
+      }
+    },
+    {
+      "id": "city-bus-10000-activities-160-vehicles",
+      "path": "datasets/canonical/city-bus-10000-activities-160-vehicles.json",
+      "jobs": 5000,
+      "activities": 10000,
+      "available_vehicles": 160,
+      "source_kind": "synthetic-known-feasible-city",
+      "notes": {
+        "matrix_source": "SYNTHETIC planar city, seed 20261015; Euclidean metres rounded to 1m; not road data",
+        "require_horizon_coverage": true,
+        "traffic_source": "SYNTHETIC invented rush-hour speed/fuel bands; no live provider",
+        "valid_until_s": 86400,
+        "weather_source": "SYNTHETIC invented midday rain policy; no forecast/provider"
+      }
+    },
+    {
+      "id": "city-delivery-10000-activities-1000-vehicles",
+      "path": "datasets/canonical/city-delivery-10000-activities-1000-vehicles.json",
+      "jobs": 10000,
+      "activities": 10000,
+      "available_vehicles": 1000,
+      "source_kind": "synthetic-known-feasible-city",
+      "notes": {
+        "matrix_source": "SYNTHETIC planar city, seed 20261015; Euclidean metres rounded to 1m; not road data",
+        "require_horizon_coverage": true,
+        "traffic_source": "SYNTHETIC invented rush-hour speed/fuel bands; no live provider",
+        "valid_until_s": 86400,
+        "weather_source": "SYNTHETIC invented midday rain policy; no forecast/provider"
+      }
+    },
+    {
+      "id": "city-delivery-5000-activities-160-vehicles",
+      "path": "datasets/canonical/city-delivery-5000-activities-160-vehicles.json",
+      "jobs": 5000,
+      "activities": 5000,
+      "available_vehicles": 160,
+      "source_kind": "synthetic-known-feasible-city",
+      "notes": {
+        "matrix_source": "SYNTHETIC planar city, seed 20261015; Euclidean metres rounded to 1m; not road data",
+        "require_horizon_coverage": true,
+        "traffic_source": "SYNTHETIC invented rush-hour speed/fuel bands; no live provider",
+        "valid_until_s": 86400,
+        "weather_source": "SYNTHETIC invented midday rain policy; no forecast/provider"
+      }
+    },
+    {
+      "id": "city-delivery-5000-activities-500-vehicles",
+      "path": "datasets/canonical/city-delivery-5000-activities-500-vehicles.json",
+      "jobs": 5000,
+      "activities": 5000,
+      "available_vehicles": 500,
+      "source_kind": "synthetic-known-feasible-city",
+      "notes": {
+        "matrix_source": "SYNTHETIC planar city, seed 20261015; Euclidean metres rounded to 1m; not road data",
+        "require_horizon_coverage": true,
+        "traffic_source": "SYNTHETIC invented rush-hour speed/fuel bands; no live provider",
+        "valid_until_s": 86400,
+        "weather_source": "SYNTHETIC invented midday rain policy; no forecast/provider"
+      }
+    }
+  ]
+}

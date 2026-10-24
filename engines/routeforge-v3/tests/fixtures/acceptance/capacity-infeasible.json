@@ -1,0 +1,265 @@
+{
+ "schema_version": 1,
+ "locations": [
+  "location-0",
+  "location-1",
+  "location-2",
+  "location-3",
+  "location-4",
+  "location-5",
+  "location-6"
+ ],
+ "resources": [
+  "load"
+ ],
+ "travel": {
+  "kind": "matrix",
+  "distances_m": [
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1000.0,
+    2000.0,
+    3000.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1000.0,
+    2000.0,
+    3000.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1000.0,
+    2000.0,
+    3000.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1000.0,
+    2000.0,
+    3000.0
+   ],
+   [
+    1000.0,
+    1000.0,
+    1000.0,
+    1000.0,
+    0.0,
+    1000.0,
+    2000.0
+   ],
+   [
+    2000.0,
+    2000.0,
+    2000.0,
+    2000.0,
+    1000.0,
+    0.0,
+    1000.0
+   ],
+   [
+    3000.0,
+    3000.0,
+    3000.0,
+    3000.0,
+    2000.0,
+    1000.0,
+    0.0
+   ]
+  ],
+  "durations_s": [
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    60.0,
+    120.0,
+    180.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    60.0,
+    120.0,
+    180.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    60.0,
+    120.0,
+    180.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    60.0,
+    120.0,
+    180.0
+   ],
+   [
+    60.0,
+    60.0,
+    60.0,
+    60.0,
+    0.0,
+    60.0,
+    120.0
+   ],
+   [
+    120.0,
+    120.0,
+    120.0,
+    120.0,
+    60.0,
+    0.0,
+    60.0
+   ],
+   [
+    180.0,
+    180.0,
+    180.0,
+    180.0,
+    120.0,
+    60.0,
+    0.0
+   ]
+  ]
+ },
+ "vehicles": [
+  {
+   "id": "vehicle-0",
+   "start": 0,
+   "end": 1,
+   "capacity": [
+    4.0
+   ],
+   "shift": {
+    "start_s": 0.0,
+    "end_s": 6000.0
+   }
+  },
+  {
+   "id": "vehicle-1",
+   "start": 2,
+   "end": 3,
+   "capacity": [
+    4.0
+   ],
+   "shift": {
+    "start_s": 0.0,
+    "end_s": 6000.0
+   }
+  }
+ ],
+ "jobs": [
+  {
+   "id": "customer-0",
+   "initial_load": [
+    2.0
+   ],
+   "activities": [
+    {
+     "id": "delivery",
+     "kind": "delivery",
+     "load_change": [
+      -2.0
+     ],
+     "places": [
+      {
+       "location": 4,
+       "service_s": 60.0,
+       "windows": [
+        {
+         "start_s": 0.0,
+         "end_s": 6000.0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "customer-1",
+   "initial_load": [
+    5.0
+   ],
+   "activities": [
+    {
+     "id": "delivery",
+     "kind": "delivery",
+     "load_change": [
+      -5.0
+     ],
+     "places": [
+      {
+       "location": 5,
+       "service_s": 60.0,
+       "windows": [
+        {
+         "start_s": 0.0,
+         "end_s": 6000.0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "customer-2",
+   "initial_load": [
+    2.0
+   ],
+   "activities": [
+    {
+     "id": "delivery",
+     "kind": "delivery",
+     "load_change": [
+      -2.0
+     ],
+     "places": [
+      {
+       "location": 6,
+       "service_s": 60.0,
+       "windows": [
+        {
+         "start_s": 0.0,
+         "end_s": 6000.0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "config": {
+  "time_limit_ms": 1000,
+  "max_iterations": 300,
+  "seed": 42
+ },
+ "provenance": {
+  "matrix_source": "synthetic acceptance fixture"
+ }
+}

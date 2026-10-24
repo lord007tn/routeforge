@@ -1,0 +1,130 @@
+{
+  "observed_at_utc": "2026-10-16T03:26:18.284891+00:00",
+  "checkout_convention": "Windows Git autocrlf=true, filemode=false; normalized status",
+  "note": "Research source commits are not asserted to match installed benchmark wheels. Upstream build products and simulated day inputs can appear as untracked files; tracked upstream source changes must be reviewed separately.",
+  "repositories": [
+    {
+      "name": "PyVRP",
+      "path": "third_party/PyVRP",
+      "origin": "https://github.com/PyVRP/PyVRP.git",
+      "commit": "abe53138ca43bce75ed95c99e37c7452f14e53d2",
+      "working_tree_status": "",
+      "shallow": true,
+      "license_observation": "MIT",
+      "root_notices": [
+        {
+          "path": "LICENSE.md",
+          "sha256": "282aa058a5364f8f99a8f9e1c06217c08008299587c263a7f07c36425f72720f"
+        }
+      ],
+      "tracked_instructions": []
+    },
+    {
+      "name": "HGS-CVRP",
+      "path": "third_party/HGS-CVRP",
+      "origin": "https://github.com/vidalt/HGS-CVRP.git",
+      "commit": "1a927955cd2861a29d978f0d359d6e647db9319c",
+      "working_tree_status": "",
+      "shallow": true,
+      "license_observation": "MIT",
+      "root_notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "440756efc10a92165199949f6c7c984998b0888fbb124c66abd5664f3975ef32"
+        }
+      ],
+      "tracked_instructions": []
+    },
+    {
+      "name": "vroom",
+      "path": "third_party/vroom",
+      "origin": "https://github.com/VROOM-Project/vroom.git",
+      "commit": "07be776fc20b8d6c85d9f78797e38a9f4e44ec44",
+      "working_tree_status": "",
+      "shallow": true,
+      "license_observation": "BSD-2-Clause",
+      "root_notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "60cc4d664a302189a467fa9ae086d97c1f0278f382c3a4e01e8dd9122e221960"
+        }
+      ],
+      "tracked_instructions": []
+    },
+    {
+      "name": "or-tools",
+      "path": "third_party/or-tools",
+      "origin": "https://github.com/google/or-tools.git",
+      "commit": "100f66e6242ab8bf8d32feb8f3bf086db66ae2b5",
+      "working_tree_status": "",
+      "shallow": true,
+      "license_observation": "Apache-2.0",
+      "root_notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ],
+      "tracked_instructions": []
+    },
+    {
+      "name": "vrp",
+      "path": "third_party/vrp",
+      "origin": "https://github.com/reinterpretcat/vrp.git",
+      "commit": "e49bee0eccb9d732d0e020d7f9bbbb378e2de2bc",
+      "working_tree_status": "",
+      "shallow": true,
+      "license_observation": "Apache-2.0",
+      "root_notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "774c6a6f066c1e14367e721ee7f0607821ec3ffd28e9dfc6e0662cbfe78b6f5a"
+        }
+      ],
+      "tracked_instructions": []
+    },
+    {
+      "name": "euro-neurips-vrp-2022-quickstart",
+      "path": "third_party/euro-neurips-vrp-2022-quickstart",
+      "origin": "https://github.com/ortec/euro-neurips-vrp-2022-quickstart.git",
+      "commit": "77a1a24e6b30baf3aab8931c020302c3975ca77e",
+      "working_tree_status": "?? __pycache__/\n?? baselines/strategies/__pycache__/",
+      "shallow": true,
+      "license_observation": "MIT code; CC BY-NC 4.0 instance data",
+      "root_notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "1f265f4d0a87fcd88c3ce06b905f83c6570374d5de4b88f648c095aa72ebd1ea"
+        }
+      ],
+      "tracked_instructions": []
+    },
+    {
+      "name": "euro-meets-neurips-2022",
+      "path": "third_party/euro-meets-neurips-2022",
+      "origin": "https://github.com/tumBAIS/euro-meets-neurips-2022.git",
+      "commit": "e90e91008ff2c447f5c6a5b1102efac8060bcce1",
+      "working_tree_status": "",
+      "shallow": true,
+      "license_observation": "MIT",
+      "root_notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "b9b08aebc6cfd7ed797300ed36c04011410430d470e4749599036e67a4e22afb"
+        }
+      ],
+      "tracked_instructions": []
+    },
+    {
+      "name": "RegretPolicy_DVRPTW",
+      "path": "third_party/RegretPolicy_DVRPTW",
+      "origin": "https://github.com/PeterDieter/RegretPolicy_DVRPTW.git",
+      "commit": "18bde1217ae1479804faf23019ee46c9fe7c8d0f",
+      "working_tree_status": "",
+      "shallow": true,
+      "license_observation": "No top-level LICENSE found; inspect-only",
+      "root_notices": [],
+      "tracked_instructions": []
+    }
+  ]
+}

@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "datasets/originals/public/solomon100/c101.reference.txt",
+      "sha256": "7a000b23902b2ad8851d8a1752d007047c3f8ff6a27f60c6d1a3167f58433f48",
+      "bytes": 688,
+      "import_source": "datasets/public/solomon100/c101.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/solomon100/c101.txt",
+      "sha256": "a6da75152d182d60ecd2c6f854296f5be452f92282d096adebcf5d99a7f16516",
+      "bytes": 7523,
+      "import_source": "datasets/public/solomon100/c101.txt"
+    },
+    {
+      "path": "datasets/originals/public/solomon100/r101.reference.txt",
+      "sha256": "850da45f9e24da65ccc95c4b3f8cc060f707e5c236d8f28f25fb230d18750f83",
+      "bytes": 599,
+      "import_source": "datasets/public/solomon100/r101.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/solomon100/r101.txt",
+      "sha256": "3f3655182bc0fe44ce5de65fdcd2ee2f9c7fb9ed055f923635151d9d6f76d3ed",
+      "bytes": 7321,
+      "import_source": "datasets/public/solomon100/r101.txt"
+    },
+    {
+      "path": "datasets/originals/public/solomon100/rc101.reference.txt",
+      "sha256": "d5da64b15763f850c865cd42f27a795c62d137f6f79beae3b6a6967c9a495b76",
+      "bytes": 540,
+      "import_source": "datasets/public/solomon100/rc101.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/solomon100/rc101.txt",
+      "sha256": "ef6893ffd9746ad96de8e4da6e64e2c4ba6e08a1c7eb9457276a9f1caf01ca12",
+      "bytes": 7525,
+      "import_source": "datasets/public/solomon100/rc101.txt"
+    },
+    {
+      "path": "datasets/originals/public/homberger1000/c1_10_1.reference.txt",
+      "sha256": "fe81f2d23e62b6c8e007b583fed44c567cb70ceb2979d208f72f130b0aa5bf77",
+      "bytes": 5223,
+      "import_source": "datasets/public/homberger1000/c1_10_1.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/homberger1000/c1_10_1.txt",
+      "sha256": "71212f0276856362239cd696673d2bc31f83c8561dc784260b495718ac852aff",
+      "bytes": 70223,
+      "import_source": "datasets/public/homberger1000/c1_10_1.txt"
+    },
+    {
+      "path": "datasets/originals/public/homberger1000/r1_10_1.reference.txt",
+      "sha256": "09199f6f30c0a5d0740182d6c110f23d0b99d6202a5d3cf35893971ef334c26d",
+      "bytes": 5480,
+      "import_source": "datasets/public/homberger1000/r1_10_1.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/homberger1000/r1_10_1.txt",
+      "sha256": "4fdd2a2f4d369724ba3d7f038a4a709ebd095b48fc7a5ba6829a191d10b6a8fa",
+      "bytes": 70223,
+      "import_source": "datasets/public/homberger1000/r1_10_1.txt"
+    },
+    {
+      "path": "datasets/originals/public/homberger1000/rc1_10_1.reference.txt",
+      "sha256": "fe654de4adaf9f70b57908f612c25ffda6cc07eb6fad5184dcc2f09c3da3c195",
+      "bytes": 5288,
+      "import_source": "datasets/public/homberger1000/rc1_10_1.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/homberger1000/rc1_10_1.txt",
+      "sha256": "2595ef62630050a5bc331ec25a63ebf4ec03b843bdb3dd479459007d43245cfe",
+      "bytes": 70224,
+      "import_source": "datasets/public/homberger1000/rc1_10_1.txt"
+    },
+    {
+      "path": "datasets/originals/public/loggi/Loggi-n1001-k31.sol",
+      "sha256": "aeee17cacbfe3a44834c3f576a55863966cf79b4a0f4d03116b7e8f32eb64043",
+      "bytes": 4237,
+      "import_source": "datasets/public/loggi/Loggi-n1001-k31.sol"
+    },
+    {
+      "path": "datasets/originals/public/loggi/Loggi-n1001-k31.vrp",
+      "sha256": "a0435efd2ff1685eba00b249f8dac89139b36d6532fc035b5249d136289024ac",
+      "bytes": 2467355,
+      "import_source": "datasets/public/loggi/Loggi-n1001-k31.vrp"
+    },
+    {
+      "path": "datasets/originals/public/loggi/Loggi-n401-k23.sol",
+      "sha256": "c1ab3fb67797f708ab3483dd271b115fa96d235725a95627c96c64d63387bbd0",
+      "bytes": 1772,
+      "import_source": "datasets/public/loggi/Loggi-n401-k23.sol"
+    },
+    {
+      "path": "datasets/originals/public/loggi/Loggi-n401-k23.vrp",
+      "sha256": "130f652dfa115098f5c9c0b439ab09f208e8e2a207cd719bb480708574bd6bdd",
+      "bytes": 377005,
+      "import_source": "datasets/public/loggi/Loggi-n401-k23.vrp"
+    },
+    {
+      "path": "datasets/originals/public/xxl/Ghent1.sol",
+      "sha256": "c7bf6e426bfbaae7cbc40b01e199988589ef0d5d0269700e3797868ba8463d3b",
+      "bytes": 55103,
+      "import_source": "datasets/public/xxl/Ghent1.sol"
+    },
+    {
+      "path": "datasets/originals/public/xxl/Ghent1.vrp",
+      "sha256": "db33d265eb2ec64d90325d160251299181eee3d7052bd134677b94aa41b074e5",
+      "bytes": 212211,
+      "import_source": "datasets/public/xxl/Ghent1.vrp"
+    },
+    {
+      "path": "datasets/originals/public/li-lim100/lc101.reference.txt",
+      "sha256": "676cef870062e4abcef96a9996dd3c89c9c51c475fc2529f08a88c31c2ba8eb9",
+      "bytes": 685,
+      "import_source": "datasets/public/li-lim100/lc101.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim100/lc101.txt",
+      "sha256": "1e525ef3d65d15cdcd65974704bd640487424a1700061895d919d60ad210588f",
+      "bytes": 3117,
+      "import_source": "datasets/public/li-lim100/lc101.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim100/lr101.reference.txt",
+      "sha256": "62ae914e84477c4208fd944f8c9ac6f078ad600ceaffde22f969d06a31b9c2a9",
+      "bytes": 830,
+      "import_source": "datasets/public/li-lim100/lr101.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim100/lr101.txt",
+      "sha256": "2273f429e91d8a882a504fe818f4a35adaae1c1d33c406f4decc700f74f2828d",
+      "bytes": 2979,
+      "import_source": "datasets/public/li-lim100/lr101.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim100/lrc101.reference.txt",
+      "sha256": "b420dd4558d09df7fb67dc8c439baa27b91aadffad993f27c4ca6132a6fced7f",
+      "bytes": 766,
+      "import_source": "datasets/public/li-lim100/lrc101.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim100/lrc101.txt",
+      "sha256": "46770739f28b0cba6aa8fee8fc347b9f5923d6257df9b0e2348ac2232b21b97c",
+      "bytes": 2999,
+      "import_source": "datasets/public/li-lim100/lrc101.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim1000/lc1_10_1.reference.txt",
+      "sha256": "cf0164dd6ca71a4dde8e9615b4f2d94f8415c25efb6a581dc7dcd34a5e17d9c0",
+      "bytes": 5617,
+      "import_source": "datasets/public/li-lim1000/lc1_10_1.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim1000/lc1_10_1.txt",
+      "sha256": "d08ad6ff55399c9f8bfaf59d96d3d146279e3203dc02c44e982dba1799893ded",
+      "bytes": 34911,
+      "import_source": "datasets/public/li-lim1000/lc1_10_1.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim1000/lr1_10_1.reference.txt",
+      "sha256": "cdd859f6f47c1f054aa560a65e459f9b1e0d024210f24aa35e0fb8814d559dff",
+      "bytes": 5403,
+      "import_source": "datasets/public/li-lim1000/lr1_10_1.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim1000/lr1_10_1.txt",
+      "sha256": "ea4db537b56ee81913c4896744928f9b4eb8493272bbbfccff19ed85c044e02a",
+      "bytes": 35217,
+      "import_source": "datasets/public/li-lim1000/lr1_10_1.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim1000/lrc1_10_1.reference.txt",
+      "sha256": "5155b8009a86bc5d89f7e1c44a6c9133a3104a3367351adf6d61b4b2171c79d8",
+      "bytes": 5307,
+      "import_source": "datasets/public/li-lim1000/lrc1_10_1.reference.txt"
+    },
+    {
+      "path": "datasets/originals/public/li-lim1000/lrc1_10_1.txt",
+      "sha256": "82c5a9b9656c5613996f2faea3d591d4ca8d08dc06a82cfd7ee63bf0ee06dc13",
+      "bytes": 34923,
+      "import_source": "datasets/public/li-lim1000/lrc1_10_1.txt"
+    },
+    {
+      "path": "datasets/originals/generated/README.md",
+      "sha256": "3bab79d981a3033e58bed599c95d2fa4a56ba0d2238d07bf02d97031799cd682",
+      "bytes": 4611,
+      "import_source": "datasets/generated/README.md"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-1000-vehicles.json",
+      "sha256": "8baad6f05a9f66485e01f3461006d953c19bb207800fe0b527e288f914f32581",
+      "bytes": 6622488,
+      "import_source": "datasets/generated/city-bus-10000-activities-1000-vehicles.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-1000-vehicles.metadata.json",
+      "sha256": "5c1d0eb23e9330e1c8d8de0bc4638bb2dac9c79b1fab98d5ae04f49d9ff2123c",
+      "bytes": 3531,
+      "import_source": "datasets/generated/city-bus-10000-activities-1000-vehicles.metadata.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-1000-vehicles.witness.json",
+      "sha256": "4f556f28c5d1a8c0494fc603a9e8e0e868c66acc0d1d8942c1a5022b8edd4a2c",
+      "bytes": 6199139,
+      "import_source": "datasets/generated/city-bus-10000-activities-1000-vehicles.witness.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-10000-vehicles.json",
+      "sha256": "cd8ba20d89eb40ab558b93c7c9cbf55aaa846ed01a03f403b0d3ec7aeae00b8e",
+      "bytes": 11231262,
+      "import_source": "datasets/generated/city-bus-10000-activities-10000-vehicles.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-10000-vehicles.metadata.json",
+      "sha256": "5b4cfe1cbd3e4bdfff001ab2d15fc3eabddd93741315403c6f3d58bb3fad8040",
+      "bytes": 3541,
+      "import_source": "datasets/generated/city-bus-10000-activities-10000-vehicles.metadata.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-10000-vehicles.witness.json",
+      "sha256": "4f556f28c5d1a8c0494fc603a9e8e0e868c66acc0d1d8942c1a5022b8edd4a2c",
+      "bytes": 6199139,
+      "import_source": "datasets/generated/city-bus-10000-activities-10000-vehicles.witness.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-160-vehicles.json",
+      "sha256": "0243daa8369b6c3bab5aade9132a6ab93710f24ac30dabc3515be35af3591fd4",
+      "bytes": 6190124,
+      "import_source": "datasets/generated/city-bus-10000-activities-160-vehicles.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-160-vehicles.metadata.json",
+      "sha256": "629aab41cb2d69066a94586dde0f26407bfa7a1875169c19d972d4c061476c1d",
+      "bytes": 3525,
+      "import_source": "datasets/generated/city-bus-10000-activities-160-vehicles.metadata.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-bus-10000-activities-160-vehicles.witness.json",
+      "sha256": "6f0edad7c2d278dab28889c0e4c9bbeb83a47c4872de7d741333688caa64caeb",
+      "bytes": 5186669,
+      "import_source": "datasets/generated/city-bus-10000-activities-160-vehicles.witness.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-10000-activities-1000-vehicles.json",
+      "sha256": "4f17ca30bcda4be171cd3afbb25cb4f5a0e89f694390c33ed131d3af360734a9",
+      "bytes": 8927421,
+      "import_source": "datasets/generated/city-delivery-10000-activities-1000-vehicles.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-10000-activities-1000-vehicles.metadata.json",
+      "sha256": "abd686cedc070f01e28b56b92728d18d54e5823179200c40beebf449ead8256a",
+      "bytes": 3519,
+      "import_source": "datasets/generated/city-delivery-10000-activities-1000-vehicles.metadata.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-10000-activities-1000-vehicles.witness.json",
+      "sha256": "a68ec524c83baaa8f9c50aa06565b096bdcde59f992b632f260ff4d132878547",
+      "bytes": 6674973,
+      "import_source": "datasets/generated/city-delivery-10000-activities-1000-vehicles.witness.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-5000-activities-160-vehicles.json",
+      "sha256": "96306e4763b94be658b77a6263aa2f039eba32cfd052628cadc279298acd973f",
+      "bytes": 4308557,
+      "import_source": "datasets/generated/city-delivery-5000-activities-160-vehicles.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-5000-activities-160-vehicles.metadata.json",
+      "sha256": "0e535e675ecc290b03f3f60682767eff0aba83874b788c4a03f66e3ebceba5d3",
+      "bytes": 3503,
+      "import_source": "datasets/generated/city-delivery-5000-activities-160-vehicles.metadata.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-5000-activities-160-vehicles.witness.json",
+      "sha256": "205b1bc0d2972f401991c617f3872867a657f7a1a14e4068e30a98fbd9f04f84",
+      "bytes": 2955063,
+      "import_source": "datasets/generated/city-delivery-5000-activities-160-vehicles.witness.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-5000-activities-500-vehicles.json",
+      "sha256": "88f62937c2c14be8200a83317f9da8f7c59c5e4c1cd17fff697d67cc1daa768f",
+      "bytes": 4463441,
+      "import_source": "datasets/generated/city-delivery-5000-activities-500-vehicles.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-5000-activities-500-vehicles.metadata.json",
+      "sha256": "793e5725eef6d407a2f5e39462e81dd874cb4be3da3c0b85a607bf006d135dd0",
+      "bytes": 3505,
+      "import_source": "datasets/generated/city-delivery-5000-activities-500-vehicles.metadata.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-delivery-5000-activities-500-vehicles.witness.json",
+      "sha256": "c3b2d68ade64c06792f1fc6a2688522f618cea188c20fd1e84d0793c0a7e8a4d",
+      "bytes": 3335280,
+      "import_source": "datasets/generated/city-delivery-5000-activities-500-vehicles.witness.json"
+    },
+    {
+      "path": "datasets/originals/generated/city-scenarios.manifest.json",
+      "sha256": "4c5da1b226f8eff3f04b4b2820c5fbf944de88acfa45142fa761a1020eebfbf1",
+      "bytes": 23043,
+      "import_source": "datasets/generated/city-scenarios.manifest.json"
+    },
+    {
+      "path": "datasets/originals/public/manifest.json",
+      "sha256": "d3833d720898ccbfca1152b9b531d13bb0103b04ba0fc3c31a049b080e518988",
+      "bytes": 66698,
+      "import_source": "datasets/public/manifest.json"
+    },
+    {
+      "path": "datasets/originals/public/reference-validation.json",
+      "sha256": "04e28c512c762700127c90a724747cb969bf50ecc3ba21be0a55991bb64b3011",
+      "bytes": 22492,
+      "import_source": "datasets/public/reference-validation.json"
+    },
+    {
+      "path": "datasets/canonical/solomon-c101.json",
+      "sha256": "34d2144fefdfcc46c0d178709cd911a4cc0d7b12f1dc1fd79b806b7166dff4f3",
+      "bytes": 532752,
+      "import_source": "datasets/converted/verified-solomon-c101.json"
+    },
+    {
+      "path": "datasets/canonical/solomon-r101.json",
+      "sha256": "4de58de9529b11b8a12a3fcfe9ea9f02a6db765dd48e99dfd3c190491098fcc7",
+      "bytes": 538950,
+      "import_source": "datasets/converted/verified-solomon-r101.json"
+    },
+    {
+      "path": "datasets/canonical/homberger-c1-1000.json",
+      "sha256": "176e3c77fe6660f849a8d6148e3219b54fa661b3c8b6741c9021a7b80ae915b5",
+      "bytes": 54560696,
+      "import_source": "datasets/converted/verified-homberger-c1-1000.json"
+    },
+    {
+      "path": "datasets/canonical/homberger-r1-1000.json",
+      "sha256": "e6f5005f24e5d3ae71e2226a2ab934e3b79ccf2d923f8fa0d48a3742f354396f",
+      "bytes": 54400024,
+      "import_source": "datasets/converted/verified-homberger-r1-1000.json"
+    },
+    {
+      "path": "datasets/canonical/loggi-400.json",
+      "sha256": "f8d60efd5f9585af25bb19ae5c7cf87879f3d1043932f94a92a52cac3b1067fb",
+      "bytes": 3951927,
+      "import_source": "datasets/converted/verified-loggi-400.json"
+    },
+    {
+      "path": "datasets/canonical/loggi-1000.json",
+      "sha256": "efa3a0733b7e8039177b219203f61f2ef59b22a81ca99d69d67f6b5a650a8e7a",
+      "bytes": 22143410,
+      "import_source": "datasets/converted/verified-loggi-1000.json"
+    },
+    {
+      "path": "datasets/canonical/li-lim-lc101.json",
+      "sha256": "93ee18dd82903bb1cb30cfbfbbbcc27c8687ed24da6824ff2c52a204125cecd8",
+      "bytes": 23531,
+      "import_source": "datasets/converted/verified-li-lim-lc101.json"
+    },
+    {
+      "path": "datasets/canonical/li-lim-lc1_10_1.json",
+      "sha256": "cb84e9f55be86a98296ff4b41e177f446fddb13f7d2e542aea513c7e2a279b7c",
+      "bytes": 234972,
+      "import_source": "datasets/converted/verified-li-lim-lc1_10_1.json"
+    },
+    {
+      "path": "datasets/canonical/ghent1-10000-customers-500-vehicles.json",
+      "sha256": "c51bc6a3811aa0911349a1991cc594ad25bcd157c95043344a6e03445c0e02a4",
+      "bytes": 2339301,
+      "import_source": "datasets/converted/verified-ghent1-10000-customers-500-vehicles.json"
+    },
+    {
+      "path": "datasets/canonical/ghent-prefix-5000-250-one-core.json",
+      "sha256": "e4bc5e5a59c6d74fa9a445710d65b4c47226a7f36cd6f000c28f2c7de8746f9b",
+      "bytes": 1168179,
+      "import_source": "datasets/converted/verified-ghent-prefix-5000-250-one-core.json"
+    },
+    {
+      "path": "datasets/canonical/stress-10000-deliveries-10000-vehicles.json",
+      "sha256": "6961c33937bc4bc084c976fbfaf914e214886b45cd0e7b2b9f51b90ac5ede1dc",
+      "bytes": 5880452,
+      "import_source": "datasets/converted/verified-stress-10000-deliveries-10000-vehicles.json"
+    },
+    {
+      "path": "datasets/canonical/city-bus-10000-activities-1000-vehicles.json",
+      "sha256": "8baad6f05a9f66485e01f3461006d953c19bb207800fe0b527e288f914f32581",
+      "bytes": 6622488,
+      "import_source": "datasets/generated/city-bus-10000-activities-1000-vehicles.json"
+    },
+    {
+      "path": "datasets/canonical/city-bus-10000-activities-10000-vehicles.json",
+      "sha256": "cd8ba20d89eb40ab558b93c7c9cbf55aaa846ed01a03f403b0d3ec7aeae00b8e",
+      "bytes": 11231262,
+      "import_source": "datasets/generated/city-bus-10000-activities-10000-vehicles.json"
+    },
+    {
+      "path": "datasets/canonical/city-bus-10000-activities-160-vehicles.json",
+      "sha256": "0243daa8369b6c3bab5aade9132a6ab93710f24ac30dabc3515be35af3591fd4",
+      "bytes": 6190124,
+      "import_source": "datasets/generated/city-bus-10000-activities-160-vehicles.json"
+    },
+    {
+      "path": "datasets/canonical/city-delivery-10000-activities-1000-vehicles.json",
+      "sha256": "4f17ca30bcda4be171cd3afbb25cb4f5a0e89f694390c33ed131d3af360734a9",
+      "bytes": 8927421,
+      "import_source": "datasets/generated/city-delivery-10000-activities-1000-vehicles.json"
+    },
+    {
+      "path": "datasets/canonical/city-delivery-5000-activities-160-vehicles.json",
+      "sha256": "96306e4763b94be658b77a6263aa2f039eba32cfd052628cadc279298acd973f",
+      "bytes": 4308557,
+      "import_source": "datasets/generated/city-delivery-5000-activities-160-vehicles.json"
+    },
+    {
+      "path": "datasets/canonical/city-delivery-5000-activities-500-vehicles.json",
+      "sha256": "88f62937c2c14be8200a83317f9da8f7c59c5e4c1cd17fff697d67cc1daa768f",
+      "bytes": 4463441,
+      "import_source": "datasets/generated/city-delivery-5000-activities-500-vehicles.json"
+    }
+  ],
+  "original_inputs_preserved": true,
+  "notes": "Ghent coordinates represent delivery density but costs are EUC_2D abstract units. Synthetic city traffic/weather are invented, not provider observations."
+}

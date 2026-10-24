@@ -1,0 +1,19 @@
+[package]
+name = "routeforge-business"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "Verified fleet-level projected contribution and bounded job selection"
+
+[dependencies]
+routeforge = { path = "../../engines/routeforge-v3" }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[lints.rust]
+unsafe_code = "forbid"

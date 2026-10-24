@@ -1,0 +1,9 @@
+case,kernel,engine,required,unassigned,served,distance_km,wall_s,peak_rss_kb,valid_replan,preparation_ms,solver_call_ms,independent_replay_ms
+syn100k,pure,head-8a9517e,48503,15778,32725,11617,17.31,707428,true,344,16311,156
+syn100k,pure,neighbourhood-cap,48503,12235,36268,13107,21.33,727772,true,288,20449,141
+log100k,pure,head-8a9517e,48503,4994,43509,274854,18.31,950912,true,303,17158,182
+log100k,pure,neighbourhood-cap,48503,4841,43662,275036,21.71,953836,true,289,20588,176
+s250k,pure,head-8a9517e,121252,114190,7062,4069,14.46,1274212,true,927,12388,216
+s250k,pure,neighbourhood-cap,121252,104571,16681,9268,23.03,1336000,true,975,20746,295
+s500k,pure,neighbourhood-cap,242502,231107,11395,8181,28.77,2532416,true,2095,24071,649
+s1m,pure,neighbourhood-cap,485002,476441,8561,9319,41.85,5005488,true,4792,31662,1481

@@ -1,0 +1,9 @@
+# Two open paths over one fixed order
+
+Existing Split cuts a giant tour into contiguous pieces. This candidate recolors every customer of T=A||B into one of two paths, preserving T order inside each path. It can move many noncontiguous customers and change both route cardinalities without enumerating subsets. The compact state uses the latest processed customer as active tail, its load, and the other path's tail; route labels are interchangeable under homogeneous common-depot costs.
+
+Only switches have multiple possible predecessors. Their old other tail is stored in O(NQ) parents; continuations reconstruct implicitly. The active load reconstructs from exact prefix total on switches, so a full O(N²Q) predecessor arena is unnecessary. Zero load does not mean empty: the other-tail marker determines nonempty paths.
+
+The honest53-job local oracle has depot0,X1,Y2,Q77. RouteA has25 unit jobs atX followed by demand52 atY; routeB has13 demand2 jobs atX, demand25 atY, then13 demand2 jobs atX. Each route costs4. Assigning bothY jobs toA and allX toB costs6 versus8, requiring26 changed owners. Complete current small exchanges/short chains cannot realize that move, but the existing nearest-neighbor repartition CAN solve this case by visiting allX beforeY. Both facts must remain explicit. The artificial802-job padding argument is not this experiment's performance rationale or target.
+
+Initial scope keeps the original integer geometric homogeneous static guard, one exact integer load dimension, capacity<=256 and combined route length<=256. The DP recurrence itself handles directed static additive costs, tested independently; the native engine does not gain directed/time-window/live support here. Canonical pair replay and strict original cost gain gate every mutation. See the pre-cost protocol (`../../results/competition-round5/two-path/PROTOCOL.md`).

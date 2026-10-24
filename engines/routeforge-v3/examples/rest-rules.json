@@ -1,0 +1,210 @@
+{
+ "schema_version": 1,
+ "locations": [
+  "depot",
+  "customer-1",
+  "customer-2",
+  "customer-3",
+  "customer-4",
+  "customer-5"
+ ],
+ "resources": [
+  "pallets"
+ ],
+ "travel": {
+  "kind": "synthetic_euclidean",
+  "coordinates_m": [
+   [
+    0,
+    0
+   ],
+   [
+    110000,
+    0
+   ],
+   [
+    220000,
+    0
+   ],
+   [
+    220000,
+    110000
+   ],
+   [
+    110000,
+    110000
+   ],
+   [
+    0,
+    110000
+   ]
+  ],
+  "speed_mps": 22.2222
+ },
+ "vehicles": [
+  {
+   "id": "truck",
+   "start": 0,
+   "end": 0,
+   "shift": {
+    "start_s": 0,
+    "end_s": 172800
+   },
+   "capacity": [
+    12
+   ],
+   "rest": {
+    "max_continuous_driving_s": 16200,
+    "break_s": 2700,
+    "max_daily_driving_s": 32400,
+    "daily_rest_s": 39600,
+    "driven_since_break_s": 3600
+   }
+  }
+ ],
+ "jobs": [
+  {
+   "id": "drop-1",
+   "initial_load": [
+    2
+   ],
+   "activities": [
+    {
+     "id": "unload",
+     "kind": "delivery",
+     "load_change": [
+      -2
+     ],
+     "places": [
+      {
+       "location": 1,
+       "service_s": 1800,
+       "windows": [
+        {
+         "start_s": 0,
+         "end_s": 172800
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "drop-2",
+   "initial_load": [
+    2
+   ],
+   "activities": [
+    {
+     "id": "unload",
+     "kind": "delivery",
+     "load_change": [
+      -2
+     ],
+     "places": [
+      {
+       "location": 2,
+       "service_s": 1800,
+       "windows": [
+        {
+         "start_s": 0,
+         "end_s": 172800
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "drop-3",
+   "initial_load": [
+    2
+   ],
+   "activities": [
+    {
+     "id": "unload",
+     "kind": "delivery",
+     "load_change": [
+      -2
+     ],
+     "places": [
+      {
+       "location": 3,
+       "service_s": 1800,
+       "windows": [
+        {
+         "start_s": 0,
+         "end_s": 172800
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "drop-4",
+   "initial_load": [
+    2
+   ],
+   "activities": [
+    {
+     "id": "unload",
+     "kind": "delivery",
+     "load_change": [
+      -2
+     ],
+     "places": [
+      {
+       "location": 4,
+       "service_s": 1800,
+       "windows": [
+        {
+         "start_s": 0,
+         "end_s": 172800
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "drop-5",
+   "initial_load": [
+    2
+   ],
+   "activities": [
+    {
+     "id": "unload",
+     "kind": "delivery",
+     "load_change": [
+      -2
+     ],
+     "places": [
+      {
+       "location": 5,
+       "service_s": 1800,
+       "windows": [
+        {
+         "start_s": 0,
+         "end_s": 172800
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "objective": {
+  "per_distance_m": 0.001,
+  "per_duration_s": 0.01
+ },
+ "config": {
+  "time_limit_ms": 2000,
+  "seed": 1
+ }
+}

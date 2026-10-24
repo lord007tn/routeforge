@@ -1,0 +1,69 @@
+{
+  "status": "passed",
+  "scope": "finite exact integer three-group occupancy diagnostic; no solver integration or speed claim",
+  "capacities": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "maximum_segment_events": 5,
+  "event_alphabet": [
+    [
+      -1,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      -1,
+      0
+    ],
+    [
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      -1
+    ],
+    [
+      0,
+      0,
+      1
+    ]
+  ],
+  "counts": {
+    "segments": 46655,
+    "incoming_replays": 2099475,
+    "compositions": 270605,
+    "associativity_checks": 925655
+  },
+  "policy_examples": {
+    "sequential_groups": true,
+    "overlapping_groups": false,
+    "mixed_depot_load": false,
+    "aggregate_accepts_wrong_job_drop_then_pickup": true
+  },
+  "script_sha256": "73b2a160aef0bf8a27f0e24152299a28a9f9ca15b78bf18213aac0f27412744b",
+  "elapsed_s": 10.779347699994105,
+  "excluded": [
+    "production f64/EPS inputs",
+    "per-job load",
+    "precedence",
+    "vehicle eligibility",
+    "general cargo conflict graph",
+    "time windows",
+    "traffic",
+    "fuel",
+    "solver performance"
+  ]
+}

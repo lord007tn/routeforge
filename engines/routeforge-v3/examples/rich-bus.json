@@ -1,0 +1,344 @@
+{
+  "locations": [
+    "point-0",
+    "point-1",
+    "point-2",
+    "point-3",
+    "point-4",
+    "point-5",
+    "point-6",
+    "point-7",
+    "point-8",
+    "point-9",
+    "point-10"
+  ],
+  "resources": [
+    "seats",
+    "weight_kg"
+  ],
+  "travel": {
+    "kind": "synthetic_euclidean",
+    "coordinates_m": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        1000.0,
+        0.0
+      ],
+      [
+        2000.0,
+        0.0
+      ],
+      [
+        3000.0,
+        0.0
+      ],
+      [
+        4000.0,
+        0.0
+      ],
+      [
+        5000.0,
+        0.0
+      ],
+      [
+        6000.0,
+        0.0
+      ],
+      [
+        7000.0,
+        0.0
+      ],
+      [
+        8000.0,
+        0.0
+      ],
+      [
+        9000.0,
+        0.0
+      ],
+      [
+        10000.0,
+        0.0
+      ]
+    ],
+    "speed_mps": 10.0
+  },
+  "vehicles": [
+    {
+      "id": "flex-bus",
+      "start": 0,
+      "end": 10,
+      "capacity": [
+        3.0,
+        200.0
+      ],
+      "shift": {
+        "start_s": 0.0,
+        "end_s": 7200.0
+      },
+      "no_mixed_passengers": true,
+      "max_stops": 12,
+      "max_places": 10,
+      "fuel": {
+        "tank_l": 2.0,
+        "initial_l": 1.3,
+        "reserve_l": 0.2,
+        "litres_per_km": 0.2
+      }
+    },
+    {
+      "id": "female-bus",
+      "start": 0,
+      "end": 0,
+      "capacity": [
+        3.0,
+        200.0
+      ],
+      "shift": {
+        "start_s": 0.0,
+        "end_s": 7200.0
+      },
+      "no_mixed_passengers": true,
+      "max_stops": 12,
+      "max_places": 10,
+      "fuel": {
+        "tank_l": 2.0,
+        "initial_l": 1.3,
+        "reserve_l": 0.2,
+        "litres_per_km": 0.2
+      },
+      "allowed_passenger_groups": [
+        "female"
+      ]
+    }
+  ],
+  "jobs": [
+    {
+      "id": "ride-0",
+      "passenger_group": "male",
+      "activities": [
+        {
+          "id": "pickup",
+          "kind": "pickup",
+          "load_change": [
+            1.0,
+            10.0
+          ],
+          "places": [
+            {
+              "location": 1,
+              "service_s": 20,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 3600
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "drop",
+          "kind": "delivery",
+          "load_change": [
+            -1.0,
+            -10.0
+          ],
+          "places": [
+            {
+              "location": 4,
+              "service_s": 20,
+              "windows": [
+                {
+                  "start_s": 0.0,
+                  "end_s": 200.0
+                },
+                {
+                  "start_s": 600.0,
+                  "end_s": 7200.0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ride-1",
+      "passenger_group": "female",
+      "activities": [
+        {
+          "id": "pickup",
+          "kind": "pickup",
+          "load_change": [
+            1.0,
+            10.0
+          ],
+          "places": [
+            {
+              "location": 2,
+              "service_s": 20,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 3600
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "drop",
+          "kind": "delivery",
+          "load_change": [
+            -1.0,
+            -10.0
+          ],
+          "places": [
+            {
+              "location": 6,
+              "service_s": 20,
+              "windows": [
+                {
+                  "start_s": 0.0,
+                  "end_s": 200.0
+                },
+                {
+                  "start_s": 600.0,
+                  "end_s": 7200.0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ride-2",
+      "passenger_group": "female",
+      "activities": [
+        {
+          "id": "pickup",
+          "kind": "pickup",
+          "load_change": [
+            1.0,
+            10.0
+          ],
+          "places": [
+            {
+              "location": 3,
+              "service_s": 20,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 3600
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "drop",
+          "kind": "delivery",
+          "load_change": [
+            -1.0,
+            -10.0
+          ],
+          "places": [
+            {
+              "location": 7,
+              "service_s": 20,
+              "windows": [
+                {
+                  "start_s": 0.0,
+                  "end_s": 200.0
+                },
+                {
+                  "start_s": 600.0,
+                  "end_s": 7200.0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "too-large",
+      "initial_load": [
+        4.0,
+        0.0
+      ],
+      "passenger_group": "female",
+      "activities": [
+        {
+          "id": "delivery",
+          "kind": "delivery",
+          "load_change": [
+            -4.0,
+            0.0
+          ],
+          "places": [
+            {
+              "location": 5,
+              "service_s": 20,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 21600
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fuel_stations": [
+    {
+      "id": "station",
+      "location": 5,
+      "windows": [
+        {
+          "start_s": 0.0,
+          "end_s": 7200.0
+        }
+      ],
+      "setup_s": 20.0,
+      "litres_per_second": 0.1
+    }
+  ],
+  "conditions": [
+    {
+      "kind": "traffic",
+      "start_s": 0.0,
+      "end_s": 600.0,
+      "duration_multiplier": 1.5,
+      "source": "demonstration"
+    },
+    {
+      "kind": "weather",
+      "start_s": 300.0,
+      "end_s": 1200.0,
+      "arc": [
+        3,
+        4
+      ],
+      "closed": true,
+      "source": "demonstration closure"
+    }
+  ],
+  "config": {
+    "time_limit_ms": 2000,
+    "max_iterations": 200,
+    "parallelism": 2
+  },
+  "provenance": {
+    "matrix_source": "synthetic planar demonstration",
+    "traffic_source": "synthetic",
+    "weather_source": "synthetic"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "decision": "not_selected_for_release",
+  "baseline_release_solver_sha256": "a0715cf5698a590203f1b750fc2d1d46c8163bef0e299d7e49049f6313d68ce0",
+  "trial_solver_sha256": "3e487e495de1818abd1036bb24d360b6be2497ad0f17b8d88bf3247dd9872f42",
+  "patch_sha256": "9c7f1d61a6c2b4ef9ca6fe3adc701292a269b71b04535a1b71162b1e04d21a11",
+  "trial_test_sha256": "e8821744e8e3afd3efe1c2d4d0e19cf09bdd44646b6adf3d03418395aca5c6f1",
+  "compiled_source_map_sha256": "385bc4106ae9cf317114dc240d4e7f777b2b981c150a1c55b5c7bfcff49f61e3",
+  "timed_run": "results/fleet-quality-2026-10-19/runs/mixed-pilot11",
+  "reason": "Small single-run coverage changes do not close the required-work gap or justify replacing fully benchmarked10b. Both large cold cases remain partial."
+}

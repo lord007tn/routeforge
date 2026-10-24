@@ -1,0 +1,789 @@
+//! Independent compatibility components, and balanced spatial partitions of
+//! large fleets for parallel kernel search. No shared station queues, stock,
+//! transfers or global resource budgets exist in the current problem model.
+use super::{State, empty_route, solve_seeded};
+use crate::{drivers::DriverPolicy, model::*, travel::Network};
+use rayon::prelude::*;
+use std::{
+    cmp::Ordering,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Instant,
+};
+
+struct Component {
+    jobs: Vec<usize>,
+    vehicles: Vec<usize>,
+}
+
+pub(super) struct Outcome {
+    pub state: State,
+    pub iterations: usize,
+    pub evaluations: usize,
+    pub workers: usize,
+}
+
+fn root(parents: &mut [usize], mut vertex: usize) -> usize {
+    while parents[vertex] != vertex {
+        parents[vertex] = parents[parents[vertex]];
+        vertex = parents[vertex];
+    }
+    vertex
+}
+
+fn components(p: &Problem, eligible: &[Arc<[usize]>]) -> Option<(Vec<Component>, Vec<usize>)> {
+    let mut parents: Vec<_> = (0..p.vehicles.len()).collect();
+    let mut seen = HashSet::new();
+    for vehicles in eligible {
+        let Some(&first) = vehicles.first() else {
+            continue;
+        };
+        if !seen.insert(vehicles.as_ptr() as usize) {
+            continue;
+        }
+        for &vehicle in vehicles.iter().skip(1) {
+            let a = root(&mut parents, first);
+            let b = root(&mut parents, vehicle);
+            parents[b] = a;
+        }
+    }
+    let mut groups = HashMap::<usize, Component>::new();
+    let mut impossible = Vec::new();
+    for (job, vehicles) in eligible.iter().enumerate() {
+        if let Some(&vehicle) = vehicles.first() {
+            groups
+                .entry(root(&mut parents, vehicle))
+                .or_insert_with(|| Component {
+                    jobs: vec![],
+                    vehicles: vec![],
+                })
+                .jobs
+                .push(job);
+            if groups.len() > 128 {
+                return None;
+            }
+        } else {
+            impossible.push(job);
+        }
+    }
+    for vehicle in 0..p.vehicles.len() {
+        if let Some(group) = groups.get_mut(&root(&mut parents, vehicle)) {
+            group.vehicles.push(vehicle);
+        }
+    }
+    let mut groups: Vec<_> = groups.into_values().collect();
+    if groups.len() < 2 || groups.iter().any(|group| group.jobs.len() < 32) {
+        return None;
+    }
+    groups.sort_by_key(|group| group.vehicles[0]);
+    Some((groups, impossible))
+}
+
+fn restrict(ids: &mut Option<Vec<String>>, allowed: &HashSet<&str>) {
+    if let Some(ids) = ids {
+        ids.retain(|id| allowed.contains(id.as_str()));
+    }
+}
+
+fn derive(p: &Problem, group: &Component, budget_ms: u64) -> Problem {
+    let vehicles: Vec<_> = group
+        .vehicles
+        .iter()
+        .map(|&vehicle| p.vehicles[vehicle].clone())
+        .collect();
+    let ids: HashSet<_> = vehicles.iter().map(|vehicle| vehicle.id.as_str()).collect();
+    let mut jobs: Vec<_> = group.jobs.iter().map(|&job| p.jobs[job].clone()).collect();
+    for job in &mut jobs {
+        restrict(&mut job.allowed_vehicle_ids, &ids);
+        job.forbidden_vehicle_ids
+            .retain(|id| ids.contains(id.as_str()));
+        for activity in &mut job.activities {
+            for place in &mut activity.places {
+                restrict(&mut place.allowed_vehicle_ids, &ids);
+            }
+        }
+    }
+    let job_ids: HashSet<_> = jobs.iter().map(|job| job.id.as_str()).collect();
+    let required_job_ids = p
+        .required_job_ids
+        .iter()
+        .filter(|id| job_ids.contains(id.as_str()))
+        .cloned()
+        .collect();
+    let fuel_stations = p
+        .fuel_stations
+        .iter()
+        .filter_map(|station| {
+            if station
+                .allowed_vehicle_ids
+                .as_ref()
+                .is_some_and(|allowed| !allowed.iter().any(|id| ids.contains(id.as_str())))
+            {
+                return None;
+            }
+            let mut station = station.clone();
+            restrict(&mut station.allowed_vehicle_ids, &ids);
+            Some(station)
+        })
+        .collect();
+    let mut config = p.config.clone();
+    config.time_limit_ms = budget_ms.max(1);
+    config.parallelism = 1; // Also prevents recursive component decomposition.
+    config.regret_batch = 1;
+    // Each vehicle keeps its own exclusive driver chain.
+    let assignments: Vec<_> = p
+        .driver_policy
+        .assignments
+        .iter()
+        .filter(|a| ids.contains(a.vehicle_id.as_str()))
+        .cloned()
+        .collect();
+    let used: HashSet<&str> = assignments
+        .iter()
+        .flat_map(|a| {
+            std::iter::once(a.initial_driver_id.as_str())
+                .chain(a.handovers.iter().map(|h| h.to_driver_id.as_str()))
+        })
+        .collect();
+    let driver_policy = if p.driver_policy.is_empty() {
+        p.driver_policy.clone()
+    } else {
+        DriverPolicy {
+            drivers: p
+                .driver_policy
+                .drivers
+                .iter()
+                .filter(|d| used.contains(d.id.as_str()))
+                .cloned()
+                .collect(),
+            assignments,
+        }
+    };
+    Problem {
+        schema_version: p.schema_version,
+        problem_type: p.problem_type,
+        locations: p.locations.clone(),
+        resources: p.resources.clone(),
+        travel: p.travel.clone(),
+        vehicles,
+        jobs,
+        cargo_policy: p.cargo_policy.clone(),
+        driver_policy,
+        transfers: vec![], // Coupled transfers are coordinated before component routing.
+        required_job_ids,
+        fuel_stations,
+        conditions: p.conditions.clone(),
+        objective: p.objective.clone(),
+        config,
+        provenance: p.provenance.clone(),
+    }
+}
+
+fn seed_fragment(p: &Problem, group: &Component, incumbent: &State) -> Option<Solution> {
+    let indices: HashMap<_, _> = group
+        .jobs
+        .iter()
+        .enumerate()
+        .map(|(local, &global)| (global, local))
+        .collect();
+    let mut routes = Vec::new();
+    for &vehicle in &group.vehicles {
+        if incumbent.routes[vehicle].stops.is_empty() {
+            continue;
+        }
+        let mut route = incumbent.routes[vehicle].clone();
+        for stop in &mut route.stops {
+            stop.job = *indices.get(&stop.job)?;
+        }
+        routes.push(route);
+    }
+    Some(Solution {
+        schema_version: 1,
+        status: "partial_feasible".into(),
+        dispatchable: false,
+        termination: "component_hint".into(),
+        routes,
+        unassigned: vec![],
+        total_distance_m: 0.,
+        total_duration_s: 0.,
+        total_fuel_used_l: 0.,
+        objective_cost: 0.,
+        unassigned_priority: 0,
+        statistics: Statistics::default(),
+        data: p.provenance.clone(),
+        warnings: vec![],
+    })
+}
+
+fn copied_shared_bytes(p: &Problem) -> usize {
+    let locations = p.locations.iter().fold(0usize, |sum, name| {
+        sum.saturating_add(std::mem::size_of::<String>() + name.len())
+    });
+    let travel = match &p.travel {
+        TravelData::Matrix {
+            distances_m,
+            durations_s,
+        } => distances_m
+            .iter()
+            .chain(durations_s)
+            .fold(0usize, |sum, row| {
+                sum.saturating_add(row.len().saturating_mul(std::mem::size_of::<Option<f64>>()))
+            }),
+        TravelData::SyntheticEuclidean { coordinates_m, .. } => coordinates_m
+            .len()
+            .saturating_mul(std::mem::size_of::<[f64; 2]>()),
+    };
+    locations.saturating_add(travel)
+}
+
+fn replay(p: &Problem, state: &mut State) -> Option<()> {
+    let full = state.unassigned.is_empty();
+    let routes: Vec<_> = std::mem::take(&mut state.routes)
+        .into_iter()
+        .filter(|route| !route.stops.is_empty())
+        .collect();
+    let candidate = Solution {
+        schema_version:1,status:if full {"complete_feasible"} else {"partial_feasible"}.into(),
+        dispatchable:state.missing_required(p)==0 && (full || p.config.allow_partial),termination:"independent_components".into(),
+        unassigned:state.unassigned.iter().map(|&job| Unassigned { job_id:p.jobs[job].id.clone(),code:"component_search_unassigned".into(),
+            detail:"The bounded component search did not assign this job; no infeasibility proof is implied.".into() }).collect(),
+        total_distance_m:routes.iter().map(|route| route.distance_m).sum(),
+        total_duration_s:routes.iter().map(|route| route.duration_s).sum(),
+        total_fuel_used_l:routes.iter().map(|route| route.fuel_used_l).sum(),
+        objective_cost:routes.iter().map(|route| route.objective_cost).sum(),routes,
+        unassigned_priority:state.priority(p),statistics:Statistics::default(),data:p.provenance.clone(),warnings:vec![],
+    };
+    crate::verify::verify(p, &candidate).ok()?;
+    let vehicles: HashMap<_, _> = p
+        .vehicles
+        .iter()
+        .enumerate()
+        .map(|(index, vehicle)| (vehicle.id.as_str(), index))
+        .collect();
+    state.routes = p
+        .vehicles
+        .iter()
+        .map(|vehicle| empty_route(&vehicle.id))
+        .collect();
+    for route in candidate.routes {
+        let vehicle = *vehicles.get(route.vehicle_id.as_str())?;
+        state.routes[vehicle] = route;
+    }
+    Some(())
+}
+
+/// Balanced spatial partitions of a large fleet problem, solved in parallel by
+/// the fleet kernel until `deadline`. Jobs anchored at one location stay
+/// together; incumbent routes, single-vehicle work and locked prefixes stay
+/// with their vehicle; synchronized transfer pairs stay together; each part
+/// receives vehicles of every eligibility role in proportion to its demand.
+/// Every part's plan passed independent verification on its derived problem,
+/// which keeps the whole problem's travel, vehicles and driver chains. The
+/// caller repairs and improves the merged plan across parts. None when
+/// partitioning does not apply or a part fails.
+pub(super) fn partition(
+    p: &Problem,
+    eligible: &[Arc<[usize]>],
+    incumbent: Option<&State>,
+    deadline: Instant,
+    round: usize,
+) -> Option<Outcome> {
+    let min_jobs = std::env::var("ROUTEFORGE_PARTITION_MIN_JOBS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        // Up to ~50k jobs one kernel over the whole problem led on road networks
+        // (24 Oct ladder); synthetic 121k jobs needed parts.
+        .unwrap_or(60_000);
+    if p.config.parallelism < 2 || p.jobs.len() < min_jobs.max(2) || Instant::now() >= deadline {
+        return None;
+    }
+    let net = Network::new(p);
+    let far = 1e15;
+    let d = |a: usize, b: usize| (0.5 * (net.distance(a, b) + net.distance(b, a))).min(far);
+    // Anchor: the first activity's location and 30-minute release bucket, so a
+    // dense location (a depot) can spread over several parts.
+    let mut anchor: Vec<(usize, i64)> = p
+        .jobs
+        .iter()
+        .map(|j| {
+            let place = j.activities.first().and_then(|a| a.places.first());
+            let loc = place.map_or(0, |pl| pl.location);
+            let release = place
+                .and_then(|pl| pl.windows.first())
+                .map_or(0., |w| w.start_s);
+            (loc, (release / 1800.).floor() as i64)
+        })
+        .collect();
+    let parts = p.config.parallelism;
+    let chunk = (p.jobs.len() / (3 * parts)).max(1);
+    let mut sizes: HashMap<(usize, i64), usize> = HashMap::new();
+    for &a in &anchor {
+        *sizes.entry(a).or_default() += 1;
+    }
+    // A group larger than a third of a part (all depot pickups at the start,
+    // say) is dealt out in chunks so no part has to take all of it.
+    let mut seen: HashMap<(usize, i64), usize> = HashMap::new();
+    for a in anchor.iter_mut() {
+        if sizes[a] > chunk {
+            let pieces = sizes[a].div_ceil(chunk) as i64;
+            let i = seen.entry(*a).or_default();
+            let piece = (*i as i64) % pieces;
+            *i += 1;
+            a.1 = a.1 * 1_000_000 + piece;
+        }
+    }
+    let mut counts: HashMap<(usize, i64), usize> = HashMap::new();
+    let mut per_location: HashMap<usize, usize> = HashMap::new();
+    for &a in &anchor {
+        *counts.entry(a).or_default() += 1;
+        *per_location.entry(a.0).or_default() += 1;
+    }
+    let mut anchors: Vec<((usize, i64), usize)> = counts.into_iter().collect();
+    anchors.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut locations: Vec<(usize, usize)> = per_location.into_iter().collect();
+    locations.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let k = parts.min(anchors.len());
+    if k < 2 {
+        return None;
+    }
+    // Farthest-point centres over locations, then capacity-balanced assignment
+    // of anchor groups to the nearest centre with room.
+    // Later rounds start from another busy location, so borders move.
+    let mut centers = vec![locations[(round * 7) % locations.len()].0];
+    let mut gap: Vec<f64> = locations.iter().map(|&(a, _)| d(a, centers[0])).collect();
+    while centers.len() < k {
+        let (i, best) = gap.iter().enumerate().max_by(|x, y| x.1.total_cmp(y.1))?;
+        // Fewer distinct locations than parts: reuse the busiest ones.
+        let c = if *best > 0. {
+            locations[i].0
+        } else {
+            locations[centers.len() % locations.len()].0
+        };
+        centers.push(c);
+        for (x, &(a, _)) in locations.iter().enumerate() {
+            gap[x] = gap[x].min(d(a, c));
+        }
+    }
+    let cap = (p.jobs.len() as f64 / k as f64 * 1.1).ceil() as usize;
+    let mut load = vec![0usize; k];
+    let mut part_of_anchor: HashMap<(usize, i64), usize> = HashMap::new();
+    for &(a, n) in &anchors {
+        let mut order: Vec<usize> = (0..k).collect();
+        order.sort_by(|&x, &y| {
+            d(a.0, centers[x])
+                .total_cmp(&d(a.0, centers[y]))
+                .then(load[x].cmp(&load[y]))
+        });
+        let choice = order
+            .iter()
+            .copied()
+            .find(|&x| load[x] + n <= cap)
+            .unwrap_or_else(|| (0..k).min_by_key(|&x| load[x]).expect("k >= 2"));
+        load[choice] += n;
+        part_of_anchor.insert(a, choice);
+    }
+    let mut part: Vec<usize> = anchor.iter().map(|a| part_of_anchor[a]).collect();
+    // Work that must stay with one vehicle follows the vehicle's majority part.
+    let nv = p.vehicles.len();
+    let job_index: HashMap<&str, usize> = p
+        .jobs
+        .iter()
+        .enumerate()
+        .map(|(i, j)| (j.id.as_str(), i))
+        .collect();
+    let mut fixed: Vec<Option<usize>> = vec![None; p.jobs.len()];
+    if let Some(state) = incumbent {
+        for (v, route) in state.routes.iter().enumerate() {
+            for stop in &route.stops {
+                fixed[stop.job] = Some(v);
+            }
+        }
+    }
+    for (v, vehicle) in p.vehicles.iter().enumerate() {
+        for lock in &vehicle.locked_prefix {
+            if let Some(&j) = job_index.get(lock.job_id.as_str()) {
+                fixed[j] = Some(v);
+            }
+        }
+    }
+    for (j, vehicles) in eligible.iter().enumerate() {
+        if vehicles.len() == 1 {
+            fixed[j] = Some(vehicles[0]);
+        }
+    }
+    let mut votes = vec![vec![0u32; k]; nv];
+    for (j, owner) in fixed.iter().enumerate() {
+        if let Some(v) = *owner {
+            votes[v][part[j]] += 1;
+        }
+    }
+    let mut vpart: Vec<Option<usize>> = votes
+        .iter()
+        .map(|row| {
+            row.iter()
+                .enumerate()
+                .max_by_key(|(_, n)| **n)
+                .filter(|(_, n)| **n > 0)
+                .map(|(x, _)| x)
+        })
+        .collect();
+    for (j, owner) in fixed.iter().enumerate() {
+        if let Some(v) = *owner {
+            part[j] = vpart[v].expect("voted");
+        }
+    }
+    let pairs: Vec<(String, String)> =
+        crate::transfers::KERNEL_TRANSFERS.with(|x| x.borrow().clone());
+    for (a, b) in &pairs {
+        if let (Some(&x), Some(&y)) = (job_index.get(a.as_str()), job_index.get(b.as_str())) {
+            if fixed[y].is_none() {
+                part[y] = part[x];
+            } else if fixed[x].is_none() {
+                part[x] = part[y];
+            }
+        }
+    }
+    // Vehicle roles: which large job classes (shared eligibility lists) they serve.
+    let mut class_of: HashMap<usize, usize> = HashMap::new();
+    let mut classes: Vec<(usize, Vec<usize>)> = Vec::new(); // (representative job, jobs per part)
+    let mut job_class = vec![0usize; p.jobs.len()];
+    for (j, vehicles) in eligible.iter().enumerate() {
+        let key = vehicles.as_ptr() as usize;
+        let c = *class_of.entry(key).or_insert_with(|| {
+            classes.push((j, vec![0; k]));
+            classes.len() - 1
+        });
+        job_class[j] = c;
+        classes[c].1[part[j]] += 1;
+    }
+    let mut by_size: Vec<usize> = (0..classes.len()).collect();
+    by_size.sort_by_key(|&c| std::cmp::Reverse(classes[c].1.iter().sum::<usize>()));
+    let role_classes: Vec<usize> = by_size.into_iter().take(64).collect();
+    let mut role = vec![0u64; nv];
+    for (bit, &c) in role_classes.iter().enumerate() {
+        for &v in eligible[classes[c].0].iter() {
+            role[v] |= 1 << bit;
+        }
+    }
+    let mut groups_by_role: HashMap<u64, Vec<usize>> = HashMap::new();
+    for (v, &bits) in role.iter().enumerate() {
+        groups_by_role.entry(bits).or_default().push(v);
+    }
+    let mut roles: Vec<(u64, Vec<usize>)> = groups_by_role.into_iter().collect();
+    roles.sort_by_key(|(r, _)| *r);
+    for (bits, vehicles) in &roles {
+        let mut demand = vec![0f64; k];
+        for (bit, &c) in role_classes.iter().enumerate() {
+            if bits & (1 << bit) != 0 {
+                for (x, n) in classes[c].1.iter().enumerate() {
+                    demand[x] += *n as f64;
+                }
+            }
+        }
+        let total: f64 = demand.iter().sum();
+        let n = vehicles.len() as f64;
+        let quota: Vec<f64> = demand
+            .iter()
+            .map(|x| {
+                if total > 0. {
+                    n * x / total
+                } else {
+                    n / k as f64
+                }
+            })
+            .collect();
+        let mut target: Vec<usize> = quota.iter().map(|q| q.floor() as usize).collect();
+        let mut rest: Vec<usize> = (0..k).collect();
+        rest.sort_by(|&x, &y| {
+            (quota[y] - quota[y].floor()).total_cmp(&(quota[x] - quota[x].floor()))
+        });
+        let mut missing = vehicles.len() - target.iter().sum::<usize>();
+        for &x in rest.iter().cycle().take(missing.min(k * 2)) {
+            if missing == 0 {
+                break;
+            }
+            target[x] += 1;
+            missing -= 1;
+        }
+        let mut have = vec![0usize; k];
+        for &v in vehicles {
+            if let Some(x) = vpart[v] {
+                have[x] += 1;
+            }
+        }
+        let mut free: Vec<usize> = vehicles
+            .iter()
+            .copied()
+            .filter(|&v| vpart[v].is_none())
+            .collect();
+        let mut order: Vec<usize> = (0..k).collect();
+        order.sort_by_key(|&x| std::cmp::Reverse(target[x].saturating_sub(have[x])));
+        for &x in &order {
+            let need = target[x].saturating_sub(have[x]);
+            if need == 0 || free.is_empty() {
+                continue;
+            }
+            free.sort_by(|&a, &b| {
+                d(p.vehicles[a].start, centers[x]).total_cmp(&d(p.vehicles[b].start, centers[x]))
+            });
+            for v in free.drain(..need.min(free.len())) {
+                vpart[v] = Some(x);
+                have[x] += 1;
+            }
+        }
+        for (i, v) in free.into_iter().enumerate() {
+            vpart[v] = Some(order[i % k]);
+        }
+    }
+    let vpart: Vec<usize> = vpart.into_iter().map(|x| x.unwrap_or(0)).collect();
+    // Every job must keep an eligible vehicle in its part.
+    let mut class_parts: Vec<Vec<u32>> = vec![vec![0; k]; classes.len()];
+    for (c, (rep, _)) in classes.iter().enumerate() {
+        for &v in eligible[*rep].iter() {
+            class_parts[c][vpart[v]] += 1;
+        }
+    }
+    let mut impossible = Vec::new();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); k];
+    let mut moved = 0usize;
+    for j in 0..p.jobs.len() {
+        let row = &class_parts[job_class[j]];
+        if eligible[j].is_empty() {
+            impossible.push(j);
+            continue;
+        }
+        if row[part[j]] == 0 {
+            part[j] = (0..k).max_by_key(|&x| row[x]).expect("k >= 2");
+            moved += 1;
+        }
+        members[part[j]].push(j);
+    }
+    let mut fleets: Vec<Vec<usize>> = vec![Vec::new(); k];
+    for (v, &x) in vpart.iter().enumerate() {
+        fleets[x].push(v);
+    }
+    let groups: Vec<Component> = members
+        .into_iter()
+        .zip(fleets)
+        .filter(|(jobs, vehicles)| !jobs.is_empty() || !vehicles.is_empty())
+        .map(|(jobs, vehicles)| Component { jobs, vehicles })
+        .collect();
+    let budget_ms = deadline
+        .saturating_duration_since(Instant::now())
+        .as_millis() as u64;
+    if budget_ms < 50
+        || groups
+            .iter()
+            .any(|g| g.vehicles.is_empty() && !g.jobs.is_empty())
+    {
+        return None;
+    }
+    let diag = std::env::var_os("ROUTEFORGE_DIAGNOSTICS").is_some();
+    let started = Instant::now();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(groups.len())
+        .build()
+        .ok()?;
+    let results = pool
+        .install(|| {
+            groups
+                .par_iter()
+                .map(|group| {
+                    let remaining = deadline
+                        .saturating_duration_since(Instant::now())
+                        .as_millis() as u64;
+                    let derived = derive(p, group, remaining.max(1));
+                    let ids: HashSet<&str> = derived.jobs.iter().map(|j| j.id.as_str()).collect();
+                    let local: Vec<(String, String)> = pairs
+                        .iter()
+                        .filter(|(a, b)| ids.contains(a.as_str()) && ids.contains(b.as_str()))
+                        .cloned()
+                        .collect();
+                    let hint = match incumbent {
+                        Some(state) => Some(seed_fragment(p, group, state).ok_or_else(|| {
+                            vec!["incumbent route crosses a partition".to_owned()]
+                        })?),
+                        None => None,
+                    };
+                    crate::transfers::KERNEL_TRANSFERS.with(|x| *x.borrow_mut() = local);
+                    super::fleet_kernel::FORCE_PURE.with(|f| f.set(true));
+                    let solved = solve_seeded(&derived, hint.as_ref());
+                    super::fleet_kernel::FORCE_PURE.with(|f| f.set(false));
+                    crate::transfers::KERNEL_TRANSFERS.with(|x| x.borrow_mut().clear());
+                    let mut solution = solved?;
+                    for route in &mut solution.routes {
+                        for stop in &mut route.stops {
+                            stop.job = group.jobs[stop.job];
+                        }
+                    }
+                    Ok::<_, Vec<String>>(solution)
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .ok()?;
+    let by_id: HashMap<_, _> = p
+        .vehicles
+        .iter()
+        .enumerate()
+        .map(|(index, vehicle)| (vehicle.id.as_str(), index))
+        .collect();
+    let mut state = State {
+        routes: p
+            .vehicles
+            .iter()
+            .map(|vehicle| empty_route(&vehicle.id))
+            .collect(),
+        unassigned: impossible,
+    };
+    let (mut iterations, mut evaluations) = (0, 0);
+    for solution in results {
+        iterations += solution.statistics.iterations;
+        evaluations += solution.statistics.candidate_evaluations;
+        for route in solution.routes {
+            let vehicle = *by_id.get(route.vehicle_id.as_str())?;
+            state.routes[vehicle] = route;
+        }
+        for missing in solution.unassigned {
+            state
+                .unassigned
+                .push(*job_index.get(missing.job_id.as_str())?);
+        }
+    }
+    state.unassigned.sort_unstable();
+    state.unassigned.dedup();
+    if diag {
+        eprintln!(
+            "{}",
+            serde_json::json!({"event":"fleet_partitions","round":round,"parts":groups.len(),"elapsed_ms":started.elapsed().as_millis(),
+            "roles":roles.len(),"classes":classes.len(),"moved_for_eligibility":moved,
+            "jobs":groups.iter().map(|g| g.jobs.len()).collect::<Vec<_>>(),
+            "vehicles":groups.iter().map(|g| g.vehicles.len()).collect::<Vec<_>>(),
+            "served":p.jobs.len() - state.unassigned.len()})
+        );
+    }
+    Some(Outcome {
+        state,
+        iterations,
+        evaluations,
+        workers: groups.len(),
+    })
+}
+
+/// Return None without mutating the incumbent when a guard or derived solve
+/// fails. The ordinary global search then uses the remaining deadline/floor.
+pub(super) fn solve(
+    p: &Problem,
+    eligible: &[Arc<[usize]>],
+    incumbent: Option<&State>,
+    deadline: Instant,
+) -> Option<Outcome> {
+    // Driver identities and transfer rendezvous are coupled across components.
+    if !p.driver_policy.is_empty() || !p.transfers.is_empty() {
+        return None;
+    }
+    if p.config.parallelism < 2 || p.jobs.len() < 64 || Instant::now() >= deadline {
+        return None;
+    }
+    if matches!(&p.travel, TravelData::Matrix { .. }) && p.locations.len() > 2000 {
+        return None;
+    }
+    let (groups, impossible) = components(p, eligible)?;
+    let workers = p.config.parallelism.min(groups.len());
+    if copied_shared_bytes(p).saturating_mul(workers) > 512 * 1024 * 1024 {
+        return None;
+    }
+    let waves = groups.len().div_ceil(workers);
+    let budget_ms = deadline
+        .saturating_duration_since(Instant::now())
+        .as_millis() as u64
+        / waves as u64;
+    if budget_ms < 10 {
+        return None;
+    }
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(workers)
+        .build()
+        .ok()?;
+    let results = pool
+        .install(|| {
+            groups
+                .par_iter()
+                .map(|group| {
+                    let remaining_ms = deadline
+                        .saturating_duration_since(Instant::now())
+                        .as_millis() as u64;
+                    let derived = derive(p, group, budget_ms.min(remaining_ms).max(1));
+                    let hint = match incumbent {
+                        Some(state) => {
+                            Some(seed_fragment(p, group, state).ok_or_else(|| {
+                                vec!["cross-component incumbent route".to_owned()]
+                            })?)
+                        }
+                        None => None,
+                    };
+                    let mut solution = solve_seeded(&derived, hint.as_ref())?;
+                    for route in &mut solution.routes {
+                        for stop in &mut route.stops {
+                            stop.job = group.jobs[stop.job];
+                        }
+                    }
+                    Ok::<_, Vec<String>>(solution)
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .ok()?;
+    let by_id: HashMap<_, _> = p
+        .vehicles
+        .iter()
+        .enumerate()
+        .map(|(index, vehicle)| (vehicle.id.as_str(), index))
+        .collect();
+    let by_job: HashMap<_, _> = p
+        .jobs
+        .iter()
+        .enumerate()
+        .map(|(index, job)| (job.id.as_str(), index))
+        .collect();
+    let mut state = State {
+        routes: p
+            .vehicles
+            .iter()
+            .map(|vehicle| empty_route(&vehicle.id))
+            .collect(),
+        unassigned: impossible,
+    };
+    let mut iterations = 0;
+    let mut evaluations = 0;
+    for solution in results {
+        iterations += solution.statistics.iterations;
+        evaluations += solution.statistics.candidate_evaluations;
+        for route in solution.routes {
+            let vehicle = *by_id.get(route.vehicle_id.as_str())?;
+            state.routes[vehicle] = route;
+        }
+        for missing in solution.unassigned {
+            state.unassigned.push(*by_job.get(missing.job_id.as_str())?);
+        }
+    }
+    state.unassigned.sort_unstable();
+    state.unassigned.dedup();
+    replay(p, &mut state)?;
+    if let Some(floor) = incumbent {
+        if state.compare(floor, p) != Ordering::Less {
+            state = floor.clone();
+        }
+    }
+    if std::env::var_os("ROUTEFORGE_DIAGNOSTICS").is_some() {
+        eprintln!(
+            "{}",
+            serde_json::json!({"event":"independent_components","components":groups.len(),"workers":workers,
+            "per_component_budget_ms":budget_ms,"served_jobs":p.jobs.len()-state.unassigned.len(),"iterations":iterations})
+        );
+    }
+    Some(Outcome {
+        state,
+        iterations,
+        evaluations,
+        workers,
+    })
+}

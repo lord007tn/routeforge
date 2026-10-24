@@ -1,0 +1,362 @@
+{
+  "revision": 2,
+  "previous_revision": 1,
+  "now_s": 100,
+  "problem": {
+    "problem_type": "DARPMTW",
+    "locations": [
+      "depot",
+      "male-pickup",
+      "male-drop",
+      "female-pickup",
+      "female-drop",
+      "new-pickup",
+      "new-drop"
+    ],
+    "resources": [
+      "seats"
+    ],
+    "travel": {
+      "kind": "synthetic_euclidean",
+      "coordinates_m": [
+        [
+          0,
+          0
+        ],
+        [
+          1000,
+          0
+        ],
+        [
+          4000,
+          0
+        ],
+        [
+          0,
+          1000
+        ],
+        [
+          0,
+          4000
+        ],
+        [
+          2000,
+          200
+        ],
+        [
+          4500,
+          400
+        ]
+      ],
+      "speed_mps": 10
+    },
+    "vehicles": [
+      {
+        "id": "male-bus",
+        "start": 0,
+        "end": 0,
+        "shift": {
+          "start_s": 0,
+          "end_s": 7200
+        },
+        "capacity": [
+          8
+        ],
+        "allowed_passenger_groups": [
+          "male"
+        ],
+        "no_mixed_passengers": true,
+        "max_stops": 20,
+        "max_places": 8,
+        "max_distance_m": 80000,
+        "max_route_duration_s": 7200,
+        "fuel": {
+          "tank_l": 70,
+          "initial_l": 60,
+          "reserve_l": 5,
+          "litres_per_km": 0.12,
+          "load_litres_per_km_per_unit": [
+            0.01
+          ]
+        }
+      },
+      {
+        "id": "female-bus",
+        "start": 0,
+        "end": 0,
+        "shift": {
+          "start_s": 0,
+          "end_s": 7200
+        },
+        "capacity": [
+          8
+        ],
+        "allowed_passenger_groups": [
+          "female"
+        ],
+        "no_mixed_passengers": true,
+        "max_stops": 20,
+        "max_places": 8,
+        "max_distance_m": 80000,
+        "max_route_duration_s": 7200,
+        "fuel": {
+          "tank_l": 70,
+          "initial_l": 60,
+          "reserve_l": 5,
+          "litres_per_km": 0.12,
+          "load_litres_per_km_per_unit": [
+            0.01
+          ]
+        }
+      }
+    ],
+    "jobs": [
+      {
+        "id": "male-rider",
+        "passenger_group": "male",
+        "max_ride_time_s": 3600,
+        "activities": [
+          {
+            "id": "board",
+            "kind": "pickup",
+            "load_change": [
+              1
+            ],
+            "places": [
+              {
+                "location": 1,
+                "service_s": 0,
+                "windows": [
+                  {
+                    "start_s": 0,
+                    "end_s": 7200
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "alight",
+            "kind": "delivery",
+            "load_change": [
+              -1
+            ],
+            "places": [
+              {
+                "location": 2,
+                "service_s": 0,
+                "windows": [
+                  {
+                    "start_s": 0,
+                    "end_s": 7200
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "female-rider",
+        "passenger_group": "female",
+        "max_ride_time_s": 3600,
+        "activities": [
+          {
+            "id": "board",
+            "kind": "pickup",
+            "load_change": [
+              1
+            ],
+            "places": [
+              {
+                "location": 3,
+                "service_s": 0,
+                "windows": [
+                  {
+                    "start_s": 0,
+                    "end_s": 7200
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "alight",
+            "kind": "delivery",
+            "load_change": [
+              -1
+            ],
+            "places": [
+              {
+                "location": 4,
+                "service_s": 0,
+                "windows": [
+                  {
+                    "start_s": 0,
+                    "end_s": 7200
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "new-male-rider",
+        "passenger_group": "male",
+        "max_ride_time_s": 3600,
+        "activities": [
+          {
+            "id": "board",
+            "kind": "pickup",
+            "load_change": [
+              1
+            ],
+            "places": [
+              {
+                "location": 5,
+                "service_s": 0,
+                "windows": [
+                  {
+                    "start_s": 0,
+                    "end_s": 7200
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "alight",
+            "kind": "delivery",
+            "load_change": [
+              -1
+            ],
+            "places": [
+              {
+                "location": 6,
+                "service_s": 0,
+                "windows": [
+                  {
+                    "start_s": 0,
+                    "end_s": 7200
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "config": {
+      "time_limit_ms": 1000,
+      "max_iterations": 20,
+      "parallelism": 1,
+      "seed": 42
+    },
+    "provenance": {
+      "matrix_source": "synthetic planar fixture",
+      "traffic_source": "synthetic event",
+      "weather_source": "synthetic event"
+    },
+    "conditions": [
+      {
+        "kind": "traffic",
+        "start_s": 100,
+        "end_s": 1200,
+        "duration_multiplier": 1.6,
+        "source": "synthetic congestion event"
+      },
+      {
+        "kind": "weather",
+        "start_s": 100,
+        "end_s": 1800,
+        "duration_multiplier": 1.1,
+        "fuel_multiplier": 1.05,
+        "source": "synthetic rain event"
+      }
+    ]
+  },
+  "previous_solution": null,
+  "vehicle_states": [
+    {
+      "vehicle_id": "male-bus",
+      "location": 1,
+      "available_from_s": 100,
+      "fuel_l": 59.87,
+      "distance_consumed_m": 1000,
+      "stops_consumed": 1,
+      "route_started_at_s": 0,
+      "visited_locations": [
+        1
+      ],
+      "onboard": [
+        {
+          "job_id": "male-rider",
+          "load": [
+            1
+          ],
+          "pickup_departure_s": 100
+        }
+      ]
+    },
+    {
+      "vehicle_id": "female-bus",
+      "location": 3,
+      "available_from_s": 100,
+      "fuel_l": 59.87,
+      "distance_consumed_m": 1000,
+      "stops_consumed": 1,
+      "route_started_at_s": 0,
+      "visited_locations": [
+        3
+      ],
+      "onboard": [
+        {
+          "job_id": "female-rider",
+          "load": [
+            1
+          ],
+          "pickup_departure_s": 100
+        }
+      ]
+    }
+  ],
+  "completed": [
+    {
+      "vehicle_id": "male-bus",
+      "job_id": "male-rider",
+      "activity_id": "board",
+      "place_index": 0,
+      "departure_s": 100
+    },
+    {
+      "vehicle_id": "female-bus",
+      "job_id": "female-rider",
+      "activity_id": "board",
+      "place_index": 0,
+      "departure_s": 100
+    }
+  ],
+  "committed_prefixes": [
+    {
+      "vehicle_id": "male-bus",
+      "activities": [
+        {
+          "job_id": "male-rider",
+          "activity_id": "alight",
+          "place_index": 0
+        }
+      ]
+    },
+    {
+      "vehicle_id": "female-bus",
+      "activities": [
+        {
+          "job_id": "female-rider",
+          "activity_id": "alight",
+          "place_index": 0
+        }
+      ]
+    }
+  ]
+}

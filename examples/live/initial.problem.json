@@ -1,0 +1,212 @@
+{
+  "problem_type": "DARPMTW",
+  "locations": [
+    "depot",
+    "male-pickup",
+    "male-drop",
+    "female-pickup",
+    "female-drop",
+    "new-pickup",
+    "new-drop"
+  ],
+  "resources": [
+    "seats"
+  ],
+  "travel": {
+    "kind": "synthetic_euclidean",
+    "coordinates_m": [
+      [
+        0,
+        0
+      ],
+      [
+        1000,
+        0
+      ],
+      [
+        4000,
+        0
+      ],
+      [
+        0,
+        1000
+      ],
+      [
+        0,
+        4000
+      ],
+      [
+        2000,
+        200
+      ],
+      [
+        4500,
+        400
+      ]
+    ],
+    "speed_mps": 10
+  },
+  "vehicles": [
+    {
+      "id": "male-bus",
+      "start": 0,
+      "end": 0,
+      "shift": {
+        "start_s": 0,
+        "end_s": 7200
+      },
+      "capacity": [
+        8
+      ],
+      "allowed_passenger_groups": [
+        "male"
+      ],
+      "no_mixed_passengers": true,
+      "max_stops": 20,
+      "max_places": 8,
+      "max_distance_m": 80000,
+      "max_route_duration_s": 7200,
+      "fuel": {
+        "tank_l": 70,
+        "initial_l": 60,
+        "reserve_l": 5,
+        "litres_per_km": 0.12,
+        "load_litres_per_km_per_unit": [
+          0.01
+        ]
+      }
+    },
+    {
+      "id": "female-bus",
+      "start": 0,
+      "end": 0,
+      "shift": {
+        "start_s": 0,
+        "end_s": 7200
+      },
+      "capacity": [
+        8
+      ],
+      "allowed_passenger_groups": [
+        "female"
+      ],
+      "no_mixed_passengers": true,
+      "max_stops": 20,
+      "max_places": 8,
+      "max_distance_m": 80000,
+      "max_route_duration_s": 7200,
+      "fuel": {
+        "tank_l": 70,
+        "initial_l": 60,
+        "reserve_l": 5,
+        "litres_per_km": 0.12,
+        "load_litres_per_km_per_unit": [
+          0.01
+        ]
+      }
+    }
+  ],
+  "jobs": [
+    {
+      "id": "male-rider",
+      "passenger_group": "male",
+      "max_ride_time_s": 3600,
+      "activities": [
+        {
+          "id": "board",
+          "kind": "pickup",
+          "load_change": [
+            1
+          ],
+          "places": [
+            {
+              "location": 1,
+              "service_s": 0,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 7200
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "alight",
+          "kind": "delivery",
+          "load_change": [
+            -1
+          ],
+          "places": [
+            {
+              "location": 2,
+              "service_s": 0,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 7200
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "female-rider",
+      "passenger_group": "female",
+      "max_ride_time_s": 3600,
+      "activities": [
+        {
+          "id": "board",
+          "kind": "pickup",
+          "load_change": [
+            1
+          ],
+          "places": [
+            {
+              "location": 3,
+              "service_s": 0,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 7200
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "alight",
+          "kind": "delivery",
+          "load_change": [
+            -1
+          ],
+          "places": [
+            {
+              "location": 4,
+              "service_s": 0,
+              "windows": [
+                {
+                  "start_s": 0,
+                  "end_s": 7200
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "config": {
+    "time_limit_ms": 1000,
+    "max_iterations": 20,
+    "parallelism": 1,
+    "seed": 42
+  },
+  "provenance": {
+    "matrix_source": "synthetic planar fixture",
+    "traffic_source": "synthetic event",
+    "weather_source": "synthetic event"
+  }
+}

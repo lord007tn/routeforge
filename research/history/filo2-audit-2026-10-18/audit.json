@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "captured_at_utc": "2026-10-18T13:49:20.795603+00:00",
+  "scope": "Source audit, saved receipt review, finite occupancy diagnostic and narrow static adapter repair; no new routing benchmark",
+  "lab_base_commit": "bc7d6adc75c969072ee671850b479a52a705031a",
+  "upstream": {
+    "url": "https://github.com/acco93/filo2.git",
+    "local_head": "17b8f844b4779832d673b59d6ba28aedee1cba52",
+    "remote_head": "17b8f844b4779832d673b59d6ba28aedee1cba52",
+    "tracked_modifications": false
+  },
+  "source_sha256": {
+    "third_party/filo2/main.cpp": "837239d60e9b4d07bc2866f021c70e951565d08eb144724e8f45674cda5d9584",
+    "third_party/filo2/Parameters.hpp": "90cf7eb1aa34186508295ffaf2304fcebdfd2faed71a6f69866e133c9b917c86",
+    "third_party/filo2/instance/Instance.hpp": "b87b149cd53ba491d83d7f02ed7a6011ad71eee11c6eb3ff6f6fbb3cd5cad40c",
+    "third_party/filo2/instance/Instance.cpp": "96df055513949ca50f9964ddf06fcc49e5865b0f8f4bd55d5496dc9a6dae9e29",
+    "third_party/filo2/solution/savings.hpp": "5c44f62afe2e33922a358656ce6cf2f5859902de1493f63d80720f54881952bd",
+    "third_party/filo2/solution/Solution.hpp": "19b5cc415c0cedfba43780672ca6e49c2bae0498ba5e9b7326ba6298b37aafee",
+    "third_party/filo2/movegen/MoveGenerators.hpp": "bc311add3be0adec1bf0db3c6254fce1ce1ca6f571cc0ada9b5a3fc2562239cf",
+    "third_party/filo2/base/BinaryHeap.hpp": "3fb910fc96f2356e38f8d898aade6d52025ee234a9ef5a7ed9305ceb0f96c2c6",
+    "third_party/filo2/localsearch/AbstractOperator.hpp": "421bad6295e0db0b8cbae94cd09dcaab7755e4fa3a05a3e5762658a33ba45d40",
+    "third_party/filo2/localsearch/LocalSearch.hpp": "4e1a2354ca132258d39de301a8c65af510a35f958d705cf9cd1bd6204a5b6a35",
+    "third_party/filo2/localsearch/OneZeroExchange.hpp": "2b3e46fcc879b46f8db6fbb9dab5a582a955698e74a5894abd52bc02e2bdb4f6",
+    "third_party/filo2/localsearch/OneOneExchange.hpp": "152435088eb7373ba985ccfaeaffac04aeb374ecd7b8b2b71569276d813470dc",
+    "third_party/filo2/localsearch/EjectionChain.hpp": "fada355289c77a83240e95c71515726db2c7ce0f0202c74dfe8ce6ad685cc415",
+    "third_party/filo2/opt/RuinAndRecreate.hpp": "79f5fb70dcf7d8da81702dc6eff18aa3e7e9544b4585b4cc4cecf7d530746790",
+    "third_party/filo2/opt/SimulatedAnnealing.hpp": "a95aa5c82b01cb6b99197e28f85bd75d14936b4cd6e37e047bc6afff0ae791a0",
+    "engines/tour-search/src/model.rs": "4f2b83775842b469f41613493ed665fb59c9d35e7adab427d57cd8dc5234dd16",
+    "engines/tour-search/src/route_descent.rs": "2dda31fca05d9efe9ffe3bccf824e606d9a49e296f2c98ef21a460c312eefa0a",
+    "engines/tour-search/src/route_descent/localized.rs": "b926be1f71b5ece81415c57583becec923b514a120d8ad871a26f2da64c343e0",
+    "engines/tour-search/src/route_descent/ejection.rs": "a87c7d570eec6e446ab4da1dd57fd276df2095930b7634c07e7b0bfd0e61b985",
+    "engines/tour-search/pipeline.py": "0739cf44f6cccef857dc96f99ae9699d26a169cf5525acc90684981c5657be94",
+    "engines/tour-search/test_pipeline.py": "f431a678603b9e63ac2af9b24250959ef9e9debf2d378edcc2c02a34e144e9c0",
+    "engines/routeforge-v3/src/model.rs": "afa6f31eca3013a534338a6839031e686d7ab5969891f2190dfb60bdd776df72",
+    "engines/routeforge-v3/src/schedule.rs": "532088631e1197b05bcae336e9a46120314120eb96e8e5d966a1ebf41c70a9bb",
+    "engines/routeforge-v3/src/verify.rs": "a97a98d2f16231da6d81257ad0af898114f75bf1b2a12317fb506bf8976d5e66",
+    "engines/routeforge-v3/src/dynamic.rs": "c9aef81c9d2fa9f3bdfcefeb9d163d9e7b08e0bd71e56df4d89e2cb47dab012e",
+    "engines/routeforge-v3/src/solver.rs": "0916578c990fa50e2f1e0b8563886a91c52843cbbf7a95ff8cb779cf4e78624e",
+    "engines/routeforge-v3/src/rich_descent.rs": "c32d18e40c33c3b419e234129f90c97c1a0f32d129bb0ea531d850cb493427e2",
+    "engines/routeforge-v3/src/static_search.rs": "a8f9b7d375c342c4bd12efcc72dc32bb0d0b771132ab381350971d06972b0904",
+    "engines/routeforge-v3/src/travel.rs": "dc3ba98dbaca232ef93bf44207e52f04dd486b66dd8e7e09c0d96a4a68501fb1",
+    "engines/dispatch-search/native/src/trajectory.rs": "f094fe7f4591df22825701d059bd8da022723256063a195f9e34b768fe205b19",
+    "engines/dispatch-search/trajectory.py": "b067240dc585efd3ce5d8467a606bfac2a82431e900bd3f600585afae94b83a5",
+    "benchmarks/common.py": "109c0f6e261ba945d269a2c26fe4321224e892ee15ee6557632e15f58ca65d05",
+    "benchmarks/cvrp_contract.py": "e8edf05e22f3e0de3f01283685ab6bf4dfe870672ce687320247b23d5bd4bf08",
+    "benchmarks/test_adapters.py": "65075be7c4e8ead46d58de79b4e841e29781d0475ee011f4212742f7741ce0e2"
+  },
+  "artifacts_sha256": {
+    "README.md": "06bfdaaf98137aa956cbd722eb8d76780d7b9c7a50538b77325b8a7a6f4de782",
+    "passenger_axis_check.py": "73b2a160aef0bf8a27f0e24152299a28a9f9ca15b78bf18213aac0f27412744b",
+    "passenger-axis-result.json": "2134ac8c3af938ea9b66914b734b8beac274ca78f1aba025ef6e11f09158f607",
+    "pipeline-tests.log": "bce77119bd3ddd405088edce03f866fc46713a91d034ed40fb97410197c96d6b",
+    "adapter-tests.log": "491805a2c926bf7d127cc7e2f65ad306a45e9901ff74f90c7ce87ebb1baaa640",
+    "adapter-regression-before.log": "07d589f4139856bc7a2502e0ec33c7351afd26c0c24ec2b4dfc963fb135d5859",
+    ".gitattributes": "8933f8f29bb6a5f4a1baf5c5f31d25a3c6c8137b477687f23a17412bd3804727"
+  },
+  "retained_static_screen": {
+    "path": "results/competition-round5/tour-search/route-long-cross-ghent2-67/summary.json",
+    "sha256": "c7dad1c3c85e3f4b619fd6331d782dfd2542a6ba96708ea5ba16678223ceb2dc",
+    "seconds": 30,
+    "cpu_affinity": [
+      4
+    ],
+    "workers": 1,
+    "memory_gib": 8,
+    "rows": [
+      {
+        "size": 5000,
+        "arm": "routes-long-cross",
+        "cost": 137425.0,
+        "validated": true,
+        "complete": true
+      },
+      {
+        "size": 5000,
+        "arm": "routes-local",
+        "cost": 137778.0,
+        "validated": true,
+        "complete": true
+      },
+      {
+        "size": 5000,
+        "arm": "filo",
+        "cost": 134054.0,
+        "validated": true,
+        "complete": true
+      },
+      {
+        "size": 10000,
+        "arm": "filo",
+        "cost": 242730.0,
+        "validated": true,
+        "complete": true
+      },
+      {
+        "size": 10000,
+        "arm": "routes-local",
+        "cost": 250843.0,
+        "validated": true,
+        "complete": true
+      },
+      {
+        "size": 10000,
+        "arm": "routes-long-cross",
+        "cost": 251064.0,
+        "validated": true,
+        "complete": true
+      }
+    ],
+    "saved_postflight": {
+      "passed": true,
+      "changed": [],
+      "errors": []
+    },
+    "decision": "stop_no_quality_win",
+    "solver_rerun": false,
+    "full_route_replay_rerun": false
+  },
+  "diagnostic": {
+    "status": "passed",
+    "counts": {
+      "segments": 46655,
+      "incoming_replays": 2099475,
+      "compositions": 270605,
+      "associativity_checks": 925655
+    },
+    "solver_integration": false,
+    "speed_claim": false
+  },
+  "adapter_repair": {
+    "problem": "CVRP projection/replay accepted a fleet with forbidden depot loading",
+    "before": "Focused regression failed: ValueError not raised",
+    "after": "Guard rejects before export and order replay; default and explicit loading permission preserved",
+    "pipeline_tests": 15,
+    "adapter_and_rich_replay_tests": 22,
+    "native_solvers_executed": false
+  },
+  "verification_runtime": {
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26200-SP0"
+  },
+  "peer_review": {
+    "source_and_receipt_map": "bounded_audit: clear, read-only",
+    "integer_axis_math_and_diagnostic": "bounded_review: clear, read-only",
+    "rich_policy_source_and_guard_gap": "trajectory_recourse: read-only"
+  },
+  "excluded_work": {
+    "dynamic_cache_and_harness": "source-only, unrun and not admitted by this audit",
+    "dense_metric_module": "unreferenced WIP"
+  }
+}
