@@ -1,6 +1,8 @@
-"""Generate a rich city fleet problem for the cross-solver comparison.
+"""Generate a rich fleet problem for the cross-solver comparison.
 
-usage: generate.py JOBS SEED OUT.json
+usage: generate.py JOBS SEED OUT.json [city|regional]
+
+The default `city` scenario:
 
 Every constraint family RouteForge models appears with operational magnitudes:
 
@@ -15,8 +17,21 @@ Every constraint family RouteForge models appears with operational magnitudes:
 * EU-style driving rules: 4.5 h of driving, then a 45 min break; 9 h a day;
 * rush-hour traffic (x1.4 at 07:00-09:00 and 16:00-18:00).
 
-Travel is planar at 11 m/s (about 40 km/h) with whole-metre distances. The
-generator is deterministic for a given JOBS and SEED.
+Travel is planar at 11 m/s (about 40 km/h) with whole-metre distances.
+
+The `regional` scenario exercises the constraint families added in 0.5.0:
+
+* a 240 km region, three depots, travel at 20 m/s (72 km/h), so the longest legs
+  take over four hours of driving; nine truck parks as rest areas;
+* small vans (600 kg, cheap per kilometre) that may return to their depot up to
+  twice for more goods (20 min per reload), and trucks (2.4 t, dearer per
+  kilometre and per hour, a higher fixed cost) that make one trip;
+* depot deliveries of 40-250 kg, most in town around the depots, a third across
+  the region, with all-day or three-hour windows;
+* EU driving rules with split breaks, an extended day left for some drivers, and
+  part of the week's 56 h already driven.
+
+The generator is deterministic for a given JOBS, SEED and scenario.
 """
 from __future__ import annotations
 
@@ -30,8 +45,77 @@ SPEED = 11.0
 SIDE = 30_000  # metres
 
 
+def regional(n: int, seed: int) -> dict:
+    rng = random.Random(seed)
+    side, speed = 240_000, 20.0
+    coords = [[0.2 * side, 0.2 * side], [0.8 * side, 0.25 * side], [0.5 * side, 0.85 * side]]
+    names = ["depot-a", "depot-b", "depot-c"]
+    areas = []
+    for i in range(3):
+        for k in range(3):
+            coords.append([(0.2 + 0.3 * i) * side, (0.2 + 0.3 * k) * side])
+            names.append(f"park-{i}{k}")
+            areas.append({"id": f"park-{i}{k}", "location": len(coords) - 1})
+    jobs = []
+    for j in range(n):
+        if rng.random() < 0.65:  # in town, around a depot
+            cx, cy = coords[rng.randrange(3)]
+            x, y = rng.gauss(cx, 8000), rng.gauss(cy, 8000)
+        else:  # across the region
+            x, y = rng.uniform(0, side), rng.uniform(0, side)
+        coords.append([round(min(max(x, 0), side)), round(min(max(y, 0), side))])
+        names.append(f"drop-{j}")
+        if rng.random() < 0.6:
+            windows = [{"start_s": 7 * HOUR, "end_s": 19 * HOUR}]
+        else:
+            s0 = rng.randrange(7, 16) * HOUR
+            windows = [{"start_s": s0, "end_s": s0 + 3 * HOUR}]
+        kg = rng.randint(40, 250)
+        jobs.append({"id": f"drop-{j}", "initial_load": [kg], "activities": [
+            {"id": "drop", "kind": "delivery", "load_change": [-kg],
+             "places": [{"location": len(coords) - 1, "service_s": rng.choice([300, 420, 600]),
+                         "windows": windows}]}]})
+    vehicles = []
+    count = max(3, round(n / 12))
+    for k in range(count):
+        depot = k % 3
+        week = float(rng.choice([0, 36, 44, 50]) * HOUR)
+        rest = {"max_continuous_driving_s": 16200, "break_s": 2700, "split_break_s": [900, 1800],
+                "max_daily_driving_s": 32400, "extended_daily_driving_s": 36000,
+                "daily_extensions_left": rng.choice([0, 1, 2]), "daily_rest_s": 39600,
+                "max_weekly_driving_s": 201600, "driven_this_week_s": week}
+        if k % 5 < 3:
+            vehicles.append({"id": f"van-{k}", "start": depot, "end": depot,
+                             "shift": {"start_s": 5 * HOUR, "end_s": 21 * HOUR}, "capacity": [600],
+                             "costs": {"fixed": 60, "per_distance_m": 0.0008, "per_duration_s": 0.005},
+                             "reload": {"service_s": 1200, "max_trips": 3}, "rest": rest})
+        else:
+            vehicles.append({"id": f"truck-{k}", "start": depot, "end": depot,
+                             "shift": {"start_s": 5 * HOUR, "end_s": 21 * HOUR}, "capacity": [2400],
+                             "costs": {"fixed": 180, "per_distance_m": 0.0014, "per_duration_s": 0.007},
+                             "rest": rest})
+    return {
+        "schema_version": 1,
+        "locations": names,
+        "resources": ["kg"],
+        "travel": {"kind": "synthetic_euclidean", "coordinates_m": coords, "speed_mps": speed,
+                   "distance_rounding_m": 1},
+        "vehicles": vehicles,
+        "jobs": jobs,
+        "rest_areas": areas,
+        "objective": {"per_distance_m": 0.001, "per_duration_s": 0.005},
+        "config": {"time_limit_ms": 60000, "seed": seed, "allow_partial": True},
+    }
+
+
 def main() -> None:
     n, seed, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+    if len(sys.argv) > 4 and sys.argv[4] == "regional":
+        problem = regional(n, seed)
+        with open(out, "w") as f:
+            json.dump(problem, f)
+        print(f"{out}: {n} jobs, {len(problem['vehicles'])} vehicles, {len(problem['locations'])} locations")
+        return
     rng = random.Random(seed)
     centres = [(rng.uniform(0.15, 0.85) * SIDE, rng.uniform(0.15, 0.85) * SIDE) for _ in range(8)]
 

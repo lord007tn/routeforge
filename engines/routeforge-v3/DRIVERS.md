@@ -89,42 +89,82 @@ provide durable revision fencing and authenticated observations.
 
 A vehicle (for its driver, declared or not) or a declared driver may carry
 `rest` rules; a driver's own rules replace the vehicle's. The fields express
-the core of EU Regulation (EC) No 561/2006 and similar hours-of-service rules:
+EU Regulation (EC) No 561/2006 and similar hours-of-service rules. Only the
+first two are required:
 
 ```json
 "rest": {
   "max_continuous_driving_s": 16200,
   "break_s": 2700,
+  "split_break_s": [900, 1800],
   "max_daily_driving_s": 32400,
+  "extended_daily_driving_s": 36000,
   "daily_rest_s": 39600,
+  "split_daily_rest_s": [10800, 32400],
+  "reduced_daily_rest_s": 32400,
+  "max_weekly_driving_s": 201600,
+  "max_fortnight_driving_s": 324000,
   "waiting_counts_as_rest": true,
   "driven_since_break_s": 0,
-  "driven_today_s": 0
+  "driven_today_s": 0,
+  "driven_this_week_s": 0,
+  "driven_last_week_s": 0,
+  "daily_extensions_left": 2,
+  "reduced_daily_rests_left": 3,
+  "break_part_taken": false,
+  "daily_rest_part_taken": false,
+  "extended_today": false
 }
 ```
 
 Only driving counts: the replayed `driving_from_previous_s` of each leg. A
 break is a stationary period without work of at least `break_s`; it resets the
-continuous clock. A period of at least `daily_rest_s` resets both clocks. Breaks
-are explicit `rest` visits, parked `driver_wait` visits, and, while
-`waiting_counts_as_rest` (the default), waiting for a service window. Service,
-refuelling, handovers and road-closure waits are work or travel, never breaks.
-`max_daily_driving_s` and `daily_rest_s` are optional; a daily rest needs a
-daily limit, and a daily limit without a daily rest is a hard cap.
-`driven_since_break_s` and `driven_today_s` carry the clocks into the plan, for
-example from a tachograph at a live replan; they default to zero.
+continuous clock. A period of at least `daily_rest_s` resets the daily and
+continuous clocks. Breaks are explicit `rest` visits, parked `driver_wait`
+visits, and, while `waiting_counts_as_rest` (the default), waiting for a service
+window. Service, refuelling, reloading, handovers and road-closure waits are
+work or travel, never breaks.
+
+| Rule | Fields | Meaning |
+|---|---|---|
+| Split break | `split_break_s: [a, b]` | A break of at least `a` followed later by one of at least `b` (EU 15 + 30 min) also resets the continuous clock. A window wait of at least `a` counts as the first part, so the break the plan inserts later needs only `b`. |
+| Daily limit | `max_daily_driving_s`, `daily_rest_s` | A daily rest needs a daily limit; a daily limit without a daily rest is a hard cap. |
+| Extended days | `extended_daily_driving_s`, `daily_extensions_left` | A day may run to the extended limit while extensions are left (EU 10 h twice a week). A day that can be extended is extended rather than ended. |
+| Split daily rest | `split_daily_rest_s: [a, b]` | A rest of at least `a` (EU 3 h) followed by one of at least `b` (EU 9 h) completes the day. |
+| Reduced daily rest | `reduced_daily_rest_s`, `reduced_daily_rests_left` | A shorter daily rest (EU 9 h) while any is left. |
+| Weekly caps | `max_weekly_driving_s`, `max_fortnight_driving_s`, `driven_this_week_s`, `driven_last_week_s` | Driving in the current week, and in it plus the previous week, is capped. Within one plan these are hard caps: no weekly rest is scheduled and plans are assumed not to cross a week boundary. |
+
+The `driven_*`, `*_left` and `*_taken` fields and `extended_today` carry the
+driver's state into the plan, for example from a tachograph at a live replan;
+they default to zero or false.
 
 When the next leg would exceed a limit, the scheduler takes a `rest` visit at the
-current location first: a break, or a daily rest when the daily limit binds.
-Pauses are taken as late as possible, so later window waits can absorb them; this
-is a greedy rule, not an exhaustive break-scheduling search, and a single leg
-longer than the continuous limit is unservable (no en-route rest areas are
-modelled). The engine is off during a `rest` visit, so it burns no fuel. A
-handover starts the incoming driver's clocks from its rules. The fleet kernel
-times these rules natively; when a refuelling detour would exceed a limit, it
-rests before leaving for the station. The independent verifier replays both
-clocks across every visit.
+current location first: the second part of a split rest when its first part was
+taken, a daily rest when the day's driving binds (reduced while any is left),
+else a full break. Pauses are taken as late as possible, so later window waits
+can absorb them; this is a greedy rule, not an exhaustive break-scheduling
+search. The engine is off during a `rest` visit, so it burns no fuel. A handover
+starts the incoming driver's clocks from its rules. The independent verifier
+replays every clock across every visit.
+
+### Rest areas
+
+A leg that no pause at its start can make legal, because it alone is longer than
+the continuous or daily limit, is unservable unless the request declares
+`rest_areas`, for example truck parks:
+
+```json
+"rest_areas": [{"id": "A7-park-12", "location": 41}]
+```
+
+The fleet kernel then splits the leg at the area with the least detour among the
+nearest four: it drives there (pausing first if needed), rests as the next part
+of the leg requires, and drives on; up to two areas per leg. The rest is a `rest`
+visit at the area's location carrying `rest_area_id`, and the verifier checks
+that the area is declared there. Requests with rest areas are planned by the
+fleet kernel. Under time-dependent travel the leg after the area is timed from
+the area; the detour is real travel in the matrix.
 
 This is a scheduling model, not a jurisdiction-specific hours-of-service
-certification: reduced or split breaks, weekly limits, extended daily driving,
-duty-time limits and separate driver relocation are not modelled.
+certification: duty-time (working-time directive) limits, weekly rests,
+multi-manning and separate driver relocation are not modelled.

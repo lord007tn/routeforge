@@ -3,16 +3,18 @@
 **Vehicle routing for fleets with real-world rules.** RouteForge is a Rust engine
 for rich vehicle routing and live replanning: pickups and deliveries with several
 time windows, passengers and cargo with their own rules, drivers with working
-hours and EU-style driving limits, fuel and refuelling, time-dependent traffic,
-and synchronized transfers between vehicles, all in one model. Every plan it
+hours and EU driving and rest rules, fuel and refuelling, multi-trip reloads,
+per-vehicle prices, time-dependent traffic, and synchronized transfers between
+vehicles, all in one model. Every plan it
 publishes is replayed by an independent verifier that does not trust the search.
 
 ## Why RouteForge
 
 * **One model for the rules dispatchers face.** Male/female passenger groups that
   never mix, ride-time limits, incompatible cargo, refrigeration, cargo age,
-  refuelling, driving and rest rules, driver handovers, alternative stop
-  locations and live state. See the [capability comparison](docs/CAPABILITIES.md).
+  refuelling, EU driving and rest rules with rest areas, multi-trip reloads,
+  per-vehicle prices, driver handovers, alternative stop locations and live
+  state. See the [capability comparison](docs/CAPABILITIES.md).
 * **Plans you can dispatch.** The verifier recomputes every leg, wait, load,
   fuel level, driver clock and custody fact. A plan that breaks a rule is never
   returned; work that cannot be served is reported as unassigned.
@@ -93,14 +95,15 @@ A successful exit can carry a valid **partial** plan: check `unassigned` and
 |---|---|
 | Jobs | Pickup, delivery and visit activities; multi-stop jobs with precedence graphs; priorities; required jobs |
 | Time | Several windows per stop, service times, shifts, route duration and distance limits, alternative stop locations |
-| Capacity | Any number of load dimensions (kg, seats, pallets, ...), per-job load accounting |
+| Capacity | Any number of load dimensions (kg, seats, pallets, ...), per-job load accounting, multi-trip reloads at a depot |
 | Passengers | Male, female and unspecified groups; per-vehicle and per-driver eligibility; no simultaneous mixing; ride-time limits |
 | Cargo | Incompatible classes, no-mixing vehicles, required equipment, refrigeration ranges, cargo age and onboard-distance limits |
-| Drivers | Working calendars, forbidden periods, buffered handovers, continuous and daily driving limits with breaks and daily rests |
+| Drivers | Working calendars, forbidden periods, buffered handovers; EU 561/2006 driving and rest rules (continuous, daily, weekly and fortnight limits, split and reduced breaks and rests, extended days, tachograph state) with rests at declared rest areas |
 | Fuel | Tank, reserve, distance/load/idle consumption, refuelling stations with windows and pumping rates |
 | Travel | Directed matrices or planar coordinates, time-dependent traffic and weather multipliers, road closures |
 | Live state | Completed history, onboard custody, accepted prefixes, odometers, vehicles between stops, new or redirected stops |
 | Multi-vehicle | Synchronized cargo transfers between vehicles |
+| Cost | Distance, duration, fuel and fixed weights, per vehicle when declared |
 | Business | Service-, profit-, time- or cost-first job selection (`integrations/fleet-business`) |
 
 Every constraint is active only when the request declares it. The
@@ -112,9 +115,11 @@ gives the exact semantics, the evidence and the open gaps.
 Two search paths share one model and one verifier
 ([architecture](docs/ARCHITECTURE.md)):
 
-* the **fleet kernel**: allocation-free route replay with native fuel, places and
-  rest rules, string-removal ruin and recreate with simulated annealing (SISR),
-  ejection repair, and parallel spatial partitions for very large fleets;
+* the **fleet kernel**: allocation-free route replay with native fuel, places,
+  rest rules, rest areas and reloads; string-removal ruin and recreate with
+  simulated annealing (SISR) and a granular local search (relocate, swap,
+  2-opt*, relocation within routes) after every recreate; ejection repair; and
+  parallel spatial partitions for very large fleets;
 * the **scheduler path**: an exact beam scheduler per route under path-cover
   construction, insertion repair and ALNS.
 

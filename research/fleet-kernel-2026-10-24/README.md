@@ -407,6 +407,106 @@ verified plans: the exact scheduler now has a pickup-delay repair for ride limit
 (`schedule_with_ride_repair`), and the scorer also times sequences with the
 kernel replay (`solver::RouteTimer`).
 
+## Local search, per-vehicle costs, reloads and rest areas (fourth round, 0.5.0)
+
+### Where the time went
+
+A 30 s profile of the 0.4.0 kernel on Gehring and Homberger R2_10_1 (1,000
+customers, about 50 stops per route) split the time between screening every
+position of every route (46%) and exact replays (40%: `sim`, `go`, `travel`,
+`leg`, `way`), at about 4,000 iterations per second. Tripling the budget to 300 s
+cut the gap on R2_10_1 from 6.65% to 2.70% and on R1_10_1 from 4.22% to 2.33%,
+so on large time-window instances speed buys quality directly.
+
+### Changes
+
+- **Exact screens skip their replay.** On plain routes (static travel, no fuel,
+  rest rules, driver calendars, place limits or reloads) the screen in
+  `candidates` is exact for feasibility and, without a duration price, for cost:
+  best insertion takes the cheapest screened candidate (after blinks) and the
+  route refresh replays it once. A job whose unreplayed screen ever disagrees
+  with the replay falls back to replayed insertion; the counter stayed at zero
+  on every classic run.
+- **Lean replay** (`sim_plain`) for those routes: the same checks in the same
+  order without the general step machinery, recording leg distances for the
+  cache. A unit test compares it with `sim` on 20,000 random sequences (half of
+  them infeasible): outcomes, costs and every cache array are bit-identical.
+- **Related-job rankings are cached per ruin seed** (128 nearest by
+  relatedness) instead of scoring every job on every iteration.
+- **Local search after every recreate** on the re-inserted jobs: for each job
+  and its 40 nearest neighbours by the proximity of Vidal et al. (2013), the best
+  of relocate (before or after the neighbour), swap and 2-opt* (tail exchange
+  that makes the neighbour follow the job), screened in O(1) on the route caches
+  (departures, latest starts, prefix peaks and cumulative distance) and confirmed
+  by the route replay; moved jobs are queued again. Optional: relocation within
+  a route (exact re-timing of the stretch, capped at 8 nodes) and SWAP* (Vidal
+  2022: each job at its best position in the other route, with three best
+  positions per route) when nothing cheaper improves.
+- **Granular screening** (insertion only next to the 40 nearest jobs, or only in
+  their routes) is kept behind `ROUTEFORGE_GRANULAR=1|2` but off: it ran 2–3x
+  more iterations yet lost quality.
+
+### Decision runs
+
+The 24 Gehring and Homberger instances with 400–1,000 customers (first of each
+class), the benchmark budget of customers/10 seconds, one pinned CPU per lane,
+two seeds per arm (48 runs per arm). Mean gap to the best-known solutions:
+
+| Arm | Mean gap | Notes |
+|---|---|---|
+| 0.4.0 (published single run) | 2.06% | |
+| Exact screens, related cache, lean replay | 1.70% | |
+| + local search, granular route screen | 1.13% | |
+| **+ local search** | **0.86%** | |
+| + relocation within routes, uncapped | 1.00% | 30% fewer iterations on average |
+| PyVRP 0.14.1 (published single run) | 0.66% | |
+
+A second round on the same protocol compared the optional moves against a
+control that repeats the 0.86% arm (it measured 0.90%: the run-to-run noise of the
+mean is about 0.05 percentage points):
+
+| Arm | Mean gap |
+|---|---|
+| Control: local search without the optional moves | 0.90% |
+| + SWAP* over the 3 nearest neighbours | 0.88% |
+| **+ relocation within routes, capped at 8 nodes** | **0.84%** |
+
+The default keeps the capped relocation within routes. SWAP* runs only in a final
+descent over the published plan, where it costs milliseconds; in the loop
+(`ROUTEFORGE_SWAPSTAR=N`) it did not pay for its time. The construction is also
+brought to a local optimum before the annealing starts.
+
+Local search beats PyVRP's single published runs on R1 at 1,000 customers
+(1.40% against 1.88%) and is level at 600–800; RC1 (tight windows) and R2 (wide
+windows, long routes) remain behind.
+
+### New constraint families
+
+- **Per-vehicle cost rates** (`vehicle.costs`): fixed, distance, duration and fuel
+  rates replace the objective's on that vehicle's route, in the kernel's replay
+  and screens, the exact scheduler's labels, the verifier and the business
+  integration's report. Specialised classic backends decline such requests.
+- **Multi-trip reloads** (`vehicle.reload`): depot goods load when their trip
+  starts. Loads depend on the sequence only, so the kernel splits a route into
+  trips before timing it (fuel burn depends on load): each trip loads the
+  following jobs' goods in visiting order while they fit with everything on
+  board, and a `reload` visit opens the next trip. The verifier derives every
+  trip's load from the visit sequence. A live vehicle that cannot load at its
+  start (`depot_loading_allowed: false`) takes depot goods at its next reload.
+- **Rest areas** (`rest_areas`): a leg that no pause at its start makes legal is
+  split at the area with the least detour among the nearest four: drive there
+  (pausing first if needed), rest as the remaining drive requires, drive on; up to
+  two areas per leg. The rest visit carries `rest_area_id`.
+- **EU 561/2006 extensions**: split breaks (15 + 30 min) and split daily rests
+  (3 + 9 h), reduced daily rests (9 h) and extended driving days (10 h) while
+  allowances are left, weekly (56 h) and fortnight (90 h) caps, with carried
+  tachograph state. All of it lives in `RestRules`, which the kernel, the exact
+  scheduler and the verifier share.
+
+Tests: `tests/vehicle_costs.rs`, `tests/reloads.rs`, and new cases in
+`tests/rest_rules.rs` with hand-traced rest sequences; the kernel unit test
+`plain_replay_matches_the_general_replay`.
+
 ## Reproducing
 
 ```bash
@@ -440,6 +540,14 @@ manifests are in `research/fleet-quality-2026-10-19` and `tools/fleet_scale_ladd
 - 250k–1m: parallel spatial parts now serve 33–77% with 16 workers (above). Full
   coverage at that scale needs faster repair and budgets that grow with size, and 1M
   is still 2 s over the 30 s inclusive limit at 20 s.
+- The local search moves single-stop jobs on plain routes only (static travel,
+  no fuel, rest rules, driver calendars, place limits or reloads): VRPTW-like
+  work. Pickup-and-delivery pairs and rich routes get the exact-screen shortcut
+  where it applies, but no local search; that needs pair moves and
+  concatenation-based timing for the rich attributes.
+- Gehring and Homberger R2 (wide windows, long routes) and RC1 (tight windows) at
+  400–1,000 customers still trail PyVRP's published runs.
+- Reloads split trips greedily in visiting order; returns of picked-up goods to
+  the depot and depot opening hours are not modelled.
 - Unchanged open requirements from the constraint contract: live provider
-  acquisition, statutory driving/rest rules,
-  thermal telemetry and richer transfer networks.
+  acquisition, duty-time limits, thermal telemetry and richer transfer networks.

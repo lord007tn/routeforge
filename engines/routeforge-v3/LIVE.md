@@ -39,8 +39,12 @@ a loaded vehicle unavailable cannot silently transfer its passengers or cargo.
 The compiler removes completed activities, carries actual onboard load and
 pickup deadlines forward, pins partially completed work to its owner, subtracts
 consumed route budgets and retains visited places. Departed vehicles cannot
-receive fresh depot-loaded cargo. Commitments fix activity order and chosen
-places; supplied new travel conditions may still change their future ETA.
+receive fresh depot-loaded cargo unless they declare a `reload`: such cargo then
+loads at their next reload. Commitments fix activity order and chosen places;
+supplied new travel conditions may still change their future ETA. Driving and
+rest state is the host's to supply, like a tachograph reading: the `driven_*`,
+`*_left` and `*_taken` fields of the rest rules in `problem`; the compiler does
+not infer driving time from completed history.
 
 The result includes `revision`, `observed_at_s`, `source_problem_type`, the
 compiled `residual_problem`, `solution`, `audit`, `timings`, and `warnings`.

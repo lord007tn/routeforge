@@ -4,17 +4,20 @@ usage: compete.py SOLVER PROBLEM.json SECONDS PLAN_OUT.json
 
 SOLVER is ortools, vroom or pyvrp. Every adapter receives the common subset:
 
-* vehicles: start and end depot, shift, capacity (kg, seats), maximum route
-  duration, and a `fridge` skill on refrigerated vans (PyVRP's open-source
-  edition has no skills; its adapter emulates this one with routing profiles);
+* vehicles: start and end depot, shift, capacity in every resource, maximum
+  route duration, per-vehicle cost rates when declared (fixed, per metre, per
+  second; arc-based, so waiting is not priced), and a `fridge` skill on
+  refrigerated vans (PyVRP's open-source edition has no skills; its adapter
+  emulates this one with routing profiles); PyVRP also takes reloads at the
+  vehicle's depot;
 * jobs: depot deliveries and pickup-and-drop trips with service times and every
   time window (PyVRP takes one window per stop: the hull of the windows);
 * travel: free-flow integer matrices, durations rounded up so the other solver
   never assumes a faster leg than RouteForge's model.
 
 Not modelled by these adapters: passenger groups and no-mixing, ride-time
-limits, cargo classes, cargo age, fuel and refuelling, driving and rest rules,
-and rush-hour traffic. OR-Tools could express some of them with extra
+limits, cargo classes, cargo age, fuel and refuelling, driving and rest rules
+(and so rest areas), rush-hour traffic, and reloads in OR-Tools and VROOM. OR-Tools could express some of them with extra
 dimensions and constraints; these adapters use each solver's direct features.
 Every job is optional with a large penalty, so each solver serves what it can.
 The plan lists stop sequences; `score_plan` times them under the full problem.
@@ -34,6 +37,23 @@ PENALTY = 10_000_000
 # a prize far above its maximum penalty makes infeasible service look cheaper
 # than dropping a job. 100 km of distance per job keeps the trade-off sound.
 PRIZE = 100_000
+# Integer scales for declared per-vehicle cost rates (cost units are small
+# decimals): OR-Tools and VROOM arc costs, PyVRP unit costs and prizes.
+COST_SCALE = {"ortools": 1000, "vroom": 100, "pyvrp": 10_000}
+# With costs every job must stay worth serving: above any job's priced detour.
+PRIZE_PRICED = 20_000_000
+
+
+def rates(p: dict, v: dict) -> tuple[float, float, float]:
+    """(fixed, per metre, per second) of vehicle `v`, as RouteForge prices it."""
+    o = {"per_distance_m": 1.0, "per_duration_s": 0.0, "per_vehicle": 0.0, **p.get("objective", {})}
+    c = v.get("costs") or {}
+    return (c.get("fixed", o["per_vehicle"]), c.get("per_distance_m", o["per_distance_m"]),
+            c.get("per_duration_s", o["per_duration_s"]))
+
+
+def priced(p: dict) -> bool:
+    return any("costs" in v for v in p["vehicles"])
 
 
 def load(path: str) -> dict:
@@ -60,7 +80,7 @@ def stops(p: dict) -> list[dict]:
             out.append({"job": j, "act": a, "loc": place["location"], "service": int(math.ceil(place["service_s"])),
                         "windows": [(int(w["start_s"]), int(w["end_s"])) for w in place["windows"]],
                         "change": [int(round(x)) for x in act["load_change"]],
-                        "initial": [int(round(x)) for x in job.get("initial_load", [0, 0])],
+                        "initial": [int(round(x)) for x in job.get("initial_load", [0] * len(p["resources"]))],
                         "skill": "fridge" in (job.get("cargo") or {}).get("required_equipment", []),
                         "kind": act["kind"]})
     return out
@@ -90,15 +110,26 @@ def ortools(p: dict, seconds: float) -> list[dict]:
     service = np.array([0] * len(depots) + [s["service"] for s in nodes])
     transit = T[np.ix_(loc, loc)] + service[:, None]
     dist_l, transit_l = dist.tolist(), transit.tolist()
-    cost_cb = routing.RegisterTransitCallback(
-        lambda i, j: dist_l[manager.IndexToNode(i)][manager.IndexToNode(j)])
-    routing.SetArcCostEvaluatorOfAllVehicles(cost_cb)
+    if priced(p):
+        scale = COST_SCALE["ortools"]
+        for v, veh in enumerate(vehicles):
+            fixed, per_m, per_s = rates(p, veh)
+            arc = (dist * per_m + transit * per_s) * scale
+            arc_l = np.rint(arc).astype(np.int64).tolist()
+            cb = routing.RegisterTransitCallback(
+                lambda i, j, a=arc_l: a[manager.IndexToNode(i)][manager.IndexToNode(j)])
+            routing.SetArcCostEvaluatorOfVehicle(cb, v)
+            routing.SetFixedCostOfVehicle(int(round(fixed * scale)), v)
+    else:
+        cost_cb = routing.RegisterTransitCallback(
+            lambda i, j: dist_l[manager.IndexToNode(i)][manager.IndexToNode(j)])
+        routing.SetArcCostEvaluatorOfAllVehicles(cost_cb)
     time_cb = routing.RegisterTransitCallback(
         lambda i, j: transit_l[manager.IndexToNode(i)][manager.IndexToNode(j)])
     horizon = max(int(v["shift"]["end_s"]) for v in vehicles)
     routing.AddDimension(time_cb, horizon, horizon, False, "Time")
     tdim = routing.GetDimensionOrDie("Time")
-    for dim, name in enumerate(["kg", "seats"]):
+    for dim, name in enumerate(p["resources"]):
         delta = [0] * len(depots)
         for s in nodes:
             # Depot deliveries load at the start: model as a pickup-free demand
@@ -166,9 +197,17 @@ def vroom(p: dict, seconds: float) -> list[dict]:
     T, D = p["_time"], p["_dist"]
     problem = vr.Input()
     problem.set_durations_matrix(profile="car", matrix_input=T.astype(np.uint32))
-    problem.set_costs_matrix(profile="car", matrix_input=D.astype(np.uint32))
+    if priced(p):
+        problem.set_distances_matrix(profile="car", matrix_input=D.astype(np.uint32))
+    else:
+        problem.set_costs_matrix(profile="car", matrix_input=D.astype(np.uint32))
     for v, veh in enumerate(vehicles):
         kwargs = {}
+        if priced(p):
+            fixed, per_m, per_s = rates(p, veh)
+            scale = COST_SCALE["vroom"]
+            kwargs["costs"] = vr.VehicleCosts(fixed=int(round(fixed * scale)), per_hour=int(round(per_s * 3600 * scale)),
+                                              per_km=int(round(per_m * 1000 * scale)))
         if veh.get("max_route_duration_s"):
             kwargs["max_travel_time"] = int(veh["max_route_duration_s"])
         problem.add_vehicle(vr.Vehicle(
@@ -222,16 +261,28 @@ def pyvrp(p: dict, seconds: float) -> list[dict]:
     # cold-delivery locations take longer than any shift.
     every, plain = m.add_profile(name="fridge"), m.add_profile(name="plain")
     key_of = lambda v: (v["start"], v["end"], tuple(v["capacity"]), v["shift"]["start_s"], v["shift"]["end_s"],
-                        v.get("max_route_duration_s"), vehicle_skill(v))
+                        v.get("max_route_duration_s"), vehicle_skill(v), rates(p, v),
+                        (v.get("reload") or {}).get("max_trips", 0) if v.get("reload") else None)
     groups: dict[tuple, int] = {}
     for veh in vehicles:
         groups[key_of(veh)] = groups.get(key_of(veh), 0) + 1
     types = []
-    for (start, end, cap, s0, s1, dur, fridge), count in groups.items():
+    scale = COST_SCALE["pyvrp"] if priced(p) else 1
+    for (start, end, cap, s0, s1, dur, fridge, (fixed, per_m, per_s), trips), count in groups.items():
+        extra = {}
+        if priced(p):
+            extra = {"fixed_cost": int(round(fixed * scale)), "unit_distance_cost": int(round(per_m * scale)),
+                     "unit_duration_cost": int(round(per_s * scale))}
+        if trips is not None:
+            # A reload at the vehicle's own depot, as RouteForge's default.
+            extra["reload_depots"] = [depot_of[start]]
+            if trips:
+                extra["max_reloads"] = trips - 1
         types.append(m.add_vehicle_type(
             num_available=count, capacity=[int(c) for c in cap], start_depot=depot_of[start], end_depot=depot_of[end],
             tw_early=int(s0), tw_late=int(s1), shift_duration=int(dur) if dur else int(s1 - s0),
-            profile=every if fridge else plain))
+            profile=every if fridge else plain, **extra))
+    prize = PRIZE_PRICED if priced(p) else PRIZE
     activity_of = {}
     by_job: dict[int, list[dict]] = {}
     for s in nodes:
@@ -242,7 +293,7 @@ def pyvrp(p: dict, seconds: float) -> list[dict]:
             s = ss[0]
             lo, hi = hull(s)
             c = m.add_client(location[s["loc"]], delivery=s["initial"], service_duration=s["service"],
-                             tw_early=lo, tw_late=hi, required=False, prize=PRIZE)
+                             tw_early=lo, tw_late=hi, required=False, prize=prize)
             activity_of[("client", id(c))] = (job, s["act"])
             ss[0]["_obj"] = c
         else:
@@ -251,7 +302,7 @@ def pyvrp(p: dict, seconds: float) -> list[dict]:
             sh = m.add_shipment(location[pick["loc"]], location[drop["loc"]], pickup_tw_early=plo, pickup_tw_late=phi,
                                 pickup_service_duration=pick["service"], delivery_tw_early=dlo, delivery_tw_late=dhi,
                                 delivery_service_duration=drop["service"], amount=[abs(x) for x in pick["change"]],
-                                required=False, prize=PRIZE)
+                                required=False, prize=prize)
             pick["_obj"] = sh
     cold = {s["loc"] for s in nodes if s["skill"]}
     far = 2 * 24 * 3600  # beyond any shift: the edge can never be on a feasible route
@@ -282,8 +333,14 @@ def pyvrp(p: dict, seconds: float) -> list[dict]:
     type_vehicles = [[v["id"] for v in vehicles if key_of(v) == key] for key in groups]
     taken = [0] * len(type_vehicles)
     for route in result.best.routes():
-        seq = []
-        for a in route.schedule():
+        seq, reloads = [], []
+        schedule = list(route.schedule())
+        for n, a in enumerate(schedule):
+            if a.type == pv.ActivityType.DEPOT:
+                # A depot visit inside the route is a reload.
+                if 0 < n < len(schedule) - 1 and seq and (not reloads or reloads[-1] != len(seq)):
+                    reloads.append(len(seq))
+                continue
             if a.type == pv.ActivityType.CLIENT:
                 seq.append({"job": singles[a.idx], "activity": 0})
             elif a.type == pv.ActivityType.PICKUP:
@@ -291,7 +348,8 @@ def pyvrp(p: dict, seconds: float) -> list[dict]:
             elif a.type == pv.ActivityType.DELIVERY:
                 seq.append({"job": pairs[a.idx], "activity": 1})
         t = route.vehicle_type()
-        routes.append({"vehicle_id": type_vehicles[t][taken[t]], "stops": seq})
+        routes.append({"vehicle_id": type_vehicles[t][taken[t]], "stops": seq,
+                       **({"reload_before": reloads} if reloads else {})})
         taken[t] += 1
     return routes
 

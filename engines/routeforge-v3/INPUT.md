@@ -71,7 +71,27 @@ A matrix is supplied data, not a routing engine. Vehicle-specific road access mu
 
 Required: `id`, `start`, `end`, `shift:{start_s,end_s}`, `capacity`.
 
-Optional: `allowed_passenger_groups` (male/female/unspecified by default), `no_mixed_passengers` (false), `skills` ([]), `max_stops`, `max_places`, `max_distance_m`, `max_route_duration_s`, `fuel`, `rest` (driving and rest rules for the vehicle's driver; see [DRIVERS.md](DRIVERS.md#driving-and-rest-rules)). Plans under rest rules contain `rest` visits: a stationary break or daily rest at the previous visit's location.
+Optional: `allowed_passenger_groups` (male/female/unspecified by default), `no_mixed_passengers` (false), `skills` ([]), `max_stops`, `max_places`, `max_distance_m`, `max_route_duration_s`, `fuel`, `rest` (driving and rest rules for the vehicle's driver; see [DRIVERS.md](DRIVERS.md#driving-and-rest-rules)), `costs` (per-vehicle cost rates) and `reload` (multi-trip routes), both below. Plans under rest rules contain `rest` visits: a stationary break or daily rest at the previous visit's location, or at a declared rest area (`rest_area_id`).
+
+### Per-vehicle cost rates
+
+`costs` replaces the objective's rates on this vehicle's route; every field is optional and defaults to the objective's:
+
+~~~json
+{"costs": {"fixed": 250, "per_distance_m": 0.0012, "per_duration_s": 0.008, "per_fuel_l": 1.9}}
+~~~
+
+`fixed` replaces `objective.per_vehicle` and is paid once when the vehicle serves any work. Rates are finite and nonnegative. Each route's `objective_cost` is priced at its vehicle's rates, and the verifier checks it. Specialised classic backends decline requests with per-vehicle rates; the general search plans them.
+
+### Multi-trip reloads
+
+`reload` lets a vehicle return to a depot to load the goods of its next trip:
+
+~~~json
+{"reload": {"location": 0, "service_s": 900, "max_trips": 3}}
+~~~
+
+`location` defaults to the vehicle's start, `service_s` (loading time per return) to zero, and `max_trips` (the first trip included) to unlimited. A job's `initial_load` is depot goods, loaded when its trip starts: at the start of the route for the first trip, else at the `reload` visit that opens the trip. Goods `already_onboard` ride from the start. A reload loads and never unloads; pickups stay on board until delivered. The fleet kernel splits each route into trips greedily: a trip loads the goods of the following jobs, in visiting order, while they fit with everything already on board. A vehicle with `depot_loading_allowed: false` (a live vehicle on the road) carries no depot goods on its first trip and loads them at its next reload. Depot goods with a cargo class, cargo lifetime or passenger group load at the start only. Requests with reloads are planned by the fleet kernel; reloads with driver handovers are rejected.
 
 `max_stops` counts customer activities; `max_places` counts distinct chosen customer locations. Depot/refuel visits do not add to these counts. A customer at a depot still counts. Route duration is final arrival minus actual initial departure, including route waiting/service. A later departure can be chosen within the shift; predeparture idle time is not charged.
 
@@ -166,6 +186,10 @@ It includes travel, onboard waiting, intervening visits/refuelling and closure w
 
 Refuelling fills the tank and must finish within a station window. Station waiting consumes idle fuel; setup/pumping assumes the engine is off. No queue or shared pump-capacity constraint is modeled. Search explores bounded station detours rather than arbitrary paths or partial fills.
 
+## Rest areas
+
+`rest_areas` defaults to []. Each area has a unique `id` and a `location`. A leg that the driving and rest rules forbid in one go, even after a pause at its start, may be split at an area: see [DRIVERS.md](DRIVERS.md#rest-areas). Requests with rest areas are planned by the fleet kernel.
+
 ## Traffic, weather and provenance
 
 `conditions` defaults to []. A band requires `kind` (traffic/weather), `start_s`, `end_s`, with start before end. Optional `arc:[from,to]` selects one directed link; omitted/null means global. `duration_multiplier` and `fuel_multiplier` default to one and must be finite and at least one. `closed` defaults false; `source` is optional. Bands are half-open `[start_s,end_s)`; overlapping factors multiply. Baseline conditions resume after a band expires unless another band applies.
@@ -182,7 +206,7 @@ Objective defaults are:
 {"per_distance_m": 1, "per_duration_s": 0, "per_fuel_l": 0, "per_vehicle": 0}
 ~~~
 
-Weights are finite and nonnegative. Cost per kilometre must be divided by 1,000 for `per_distance_m`. Missing required/committed obligations precede unassigned priority, unassigned count and operating cost, in that order. Weights never permit hard-constraint violations.
+Weights are finite and nonnegative. Cost per kilometre must be divided by 1,000 for `per_distance_m`. A vehicle's `costs` override these weights on its route. Missing required/committed obligations precede unassigned priority, unassigned count and operating cost, in that order. Weights never permit hard-constraint violations.
 
 Configuration defaults are:
 
@@ -216,7 +240,7 @@ The budget covers search approximately after input validation. Parsing, setup, c
 
 `status` is `complete_feasible` or `partial_feasible`. `dispatchable` is false for a partial result when `allow_partial=false`, or whenever required/committed work is omitted. This flag expresses assignment policy, not production approval or driver acknowledgement. A valid partial solve still exits successfully; requiring complete coverage is the caller's responsibility. Live input, stale-plan handling and JSONL publication rules are documented in [LIVE.md](LIVE.md).
 
-`routes` contains used vehicles only. `stops` references input job/activity indices and excludes refuelling. `visits` includes start, customer activities, refuelling and the specified end. It records the chosen alternative, arrival, service start, departure, load, fuel/refill and previous-leg distance/driving/closure waiting. Raw totals and weighted cost are separate.
+`routes` contains used vehicles only. `stops` references input job/activity indices and excludes refuelling, rests and reloads. `visits` includes start, customer activities, refuelling (`refuel`), breaks and daily rests (`rest`), multi-trip loading (`reload`), parked driver waits (`driver_wait`), handovers (`driver_handover`) and the specified end. It records the chosen alternative, arrival, service start, departure, load, fuel/refill and previous-leg distance/driving/closure waiting. Raw totals and weighted cost are separate.
 
 `unassigned` lists every omitted job with a code/detail. `no_eligible_vehicle` reflects exact static eligibility/resource exclusions. `no_feasible_insertion_found` can reflect beams, shortlists, scheduling or the deadline; it is not proof of infeasibility. Large rich-city instances can still be partial; measured cases are in the [benchmark results](../../docs/results/).
 

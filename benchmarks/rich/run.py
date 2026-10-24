@@ -2,6 +2,7 @@
 
 usage: run.py OUT_DIR JOBS [JOBS ...] [--seconds S] [--seed N] [--cpu C]
               [--solvers routeforge,ortools,vroom,pyvrp] [--rescore]
+              [--scenario city|regional]
 
 --rescore keeps existing plans and only scores them again (for example with a
 newer scorer), rewriting OUT_DIR/results.jsonl.
@@ -28,6 +29,17 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
+def reloads_of(route: dict) -> dict:
+    """A RouteForge route's reload points as stop indices, for the scorer."""
+    out, stops = [], 0
+    for v in route["visits"]:
+        if v["kind"] == "activity":
+            stops += 1
+        elif v["kind"] == "reload":
+            out.append(stops)
+    return {"reload_before": out} if out else {}
+
+
 def sh(cmd: list[str], env: dict | None = None, timeout: float | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout)
 
@@ -41,6 +53,7 @@ def main() -> None:
     ap.add_argument("--cpu", default="2")
     ap.add_argument("--solvers", default="routeforge,ortools,vroom,pyvrp")
     ap.add_argument("--rescore", action="store_true")
+    ap.add_argument("--scenario", default="city", choices=["city", "regional"])
     args = ap.parse_args()
     previous = {}
     if args.rescore:
@@ -56,7 +69,8 @@ def main() -> None:
     for n in args.sizes:
         problem = args.out / f"problem-{n}-{args.seed}.json"
         if not problem.exists():
-            print(sh([sys.executable, str(HERE / "generate.py"), str(n), str(args.seed), str(problem)]).stdout.strip())
+            print(sh([sys.executable, str(HERE / "generate.py"), str(n), str(args.seed), str(problem),
+                      args.scenario]).stdout.strip())
             p = json.loads(problem.read_text())
             p["config"]["time_limit_ms"] = int(args.seconds * 1000)
             problem.write_text(json.dumps(p))
@@ -83,8 +97,8 @@ def main() -> None:
                     plan.write_text(json.dumps({"routes": []}))
                 else:
                     s = json.loads(solution.read_text())
-                    plan.write_text(json.dumps({"routes": [{"vehicle_id": x["vehicle_id"], "stops": x["stops"]}
-                                                           for x in s["routes"]]}))
+                    plan.write_text(json.dumps({"routes": [{"vehicle_id": x["vehicle_id"], "stops": x["stops"],
+                                                            **reloads_of(x)} for x in s["routes"]]}))
                     v = sh([rf, "validate", str(problem), str(solution)])
                     extra["verifier"] = "valid" if v.returncode == 0 else v.stdout[-200:] + v.stderr[-200:]
             else:
@@ -101,7 +115,8 @@ def main() -> None:
             except json.JSONDecodeError:
                 result = {"error": scored.stderr[-300:]}
             result.pop("per_route", None)
-            record = {"solver": solver, "jobs": n, "seed": args.seed, "budget_s": args.seconds,
+            record = {"solver": solver, "scenario": args.scenario, "jobs": n, "seed": args.seed,
+                      "budget_s": args.seconds,
                       "wall_s": round(wall, 1), **result, **extra}
             with (args.out / "results.jsonl").open("a") as f:
                 f.write(json.dumps(record) + "\n")

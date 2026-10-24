@@ -17,6 +17,11 @@ LABELS = {
     "passenger_mixing": "mixed passengers",
     "ride_time": "ride time",
     "time_window_or_fuel": "windows, fuel or rests",
+    "capacity": "capacity or trips",
+}
+SCENARIOS = {
+    "city": "the same generated city fleet",
+    "regional": "the same generated regional fleet (multi-trip vans, per-vehicle prices, EU driving rules, rest areas)",
 }
 
 
@@ -25,8 +30,10 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(line) for p in sys.argv[2:] for line in Path(p).read_text().splitlines() if line.strip()]
     rows.sort(key=lambda r: (r["jobs"], ORDER.index(r["solver"])))
-    lines = ["# Rich-constraint comparison", "",
-             "Each solver plans the same generated city fleet. RouteForge models every constraint; the others "
+    scenario = rows[0].get("scenario", "city") if rows else "city"
+    title = "# Rich-constraint comparison" + ("" if scenario == "city" else f": {scenario}")
+    lines = [title, "",
+             f"Each solver plans {SCENARIOS[scenario]}. RouteForge models every constraint; the others "
              "receive the subset they express natively (see `benchmarks/rich/compete.py`). Every plan is then "
              "timed under the full constraints by RouteForge's exact scheduler and kernel replay, and replayed "
              "route by route by the independent verifier.", "",

@@ -241,6 +241,9 @@ struct Scratch {
     trip_mark: Vec<u32>,
     /// Stop indices preceded by a reload, in order.
     starts: Vec<usize>,
+    /// Reload before these stop indices instead of splitting greedily
+    /// (`RouteTimer::time_trips`).
+    forced: Option<Vec<usize>>,
 }
 
 impl Scratch {
@@ -264,6 +267,7 @@ impl Scratch {
             trip: vec![0; jobs],
             trip_mark: vec![0; jobs],
             starts: Vec::new(),
+            forced: None,
         }
     }
     fn reset_slots(&mut self) {
@@ -1856,6 +1860,28 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
+        if let Some(forced) = &sc.forced {
+            // A plan's own reload points: each job's goods load when the trip of
+            // its first stop starts; the replay checks every load.
+            sc.starts
+                .extend(forced.iter().copied().filter(|&k| k < seq.len()));
+            sc.starts.sort_unstable();
+            sc.starts.dedup();
+            if sc.starts.len() >= max_trips {
+                return Err(Fail::Other("reload_trips"));
+            }
+            for (k, s) in seq.iter().enumerate() {
+                let j = s.job as usize;
+                if self.jobs[j].has_initial && sc.trip[j] == u16::MAX {
+                    let trip = sc.starts.partition_point(|&x| x <= k);
+                    if trip == 0 && !veh.depot_loading {
+                        return Err(Fail::Other("reload_start"));
+                    }
+                    sc.trip[j] = trip as u16;
+                }
+            }
+            return Ok(());
+        }
         let mut peak = cur;
         let mut trip = 0usize;
         for (k, s) in seq.iter().enumerate() {
@@ -2415,6 +2441,31 @@ impl<'a> Ctx<'a> {
         Some(self.dist(c.loc[k], a.loc) + self.dist(a.loc, c.loc[next]) - removed)
     }
 
+    /// Distance change of serving single-stop job `x` between nodes `k` and
+    /// `k + 1` of route cache `c` when the next node stays in time; no
+    /// capacity check.
+    fn place_time(&self, c: &Cache, k: usize, x: usize) -> Option<f64> {
+        let a = &self.jobs[x].acts[0];
+        let st = Self::window_start(&a.windows, c.dep[k] + self.tlb(c.loc[k], a.loc))?;
+        (st + a.service + self.tlb(a.loc, c.loc[k + 1]) <= c.latest[k + 1] + EPS)
+            .then(|| self.dist(c.loc[k], a.loc) + self.dist(a.loc, c.loc[k + 1]) - c.edge_d[k])
+    }
+
+    /// The three cheapest `place_time` positions of `x` after node `from - 1`
+    /// on a route of `n` stops: (distance change, node), infinite when absent.
+    fn top3(&self, c: &Cache, n: usize, from: usize, x: usize) -> [(f64, usize); 3] {
+        let mut top = [(f64::INFINITY, usize::MAX); 3];
+        for k in from..=n {
+            if let Some(d) = self.place_time(c, k, x) {
+                if d < top[2].0 {
+                    top[2] = (d, k);
+                    top.sort_by(|a, b| a.0.total_cmp(&b.0));
+                }
+            }
+        }
+        top
+    }
+
     /// Whether single-stop jobs `jobs`, visited in this order after node
     /// `from` of route cache `c` (leaving at its departure), still reach node
     /// `to` by its latest start; with the distance from node `from` to `to`.
@@ -2807,6 +2858,10 @@ struct Search<'a> {
     uniform: bool,
     ls_moves: usize,
     ls_reverts: usize,
+    /// Neighbours tried by SWAP* when no cheaper move improves (0: off).
+    swap_star: usize,
+    /// Longest stretch re-timed by a move within one route (0: off).
+    within: usize,
     diag: bool,
 }
 
@@ -2821,6 +2876,13 @@ enum Move {
     Tails { u: usize, w: usize },
     /// Move `u` next to `w` on their shared route, before or after it.
     Within { u: usize, w: usize, after: bool },
+    /// SWAP*: `u` to `w`'s route after node `ku`, `w` to `u`'s after node `kw`.
+    SwapStar {
+        u: usize,
+        w: usize,
+        ku: usize,
+        kw: usize,
+    },
 }
 
 impl Move {
@@ -2829,7 +2891,8 @@ impl Move {
             Move::Relocate { u, w, .. }
             | Move::Swap { u, w }
             | Move::Tails { u, w }
-            | Move::Within { u, w, .. } => (u, w),
+            | Move::Within { u, w, .. }
+            | Move::SwapStar { u, w, .. } => (u, w),
         }
     }
 }
@@ -3167,16 +3230,21 @@ impl<'a> Search<'a> {
         let eligible =
             |j: usize, v: usize| self.uniform || ctx.eligible[j].binary_search(&v).is_ok();
         let mut best: Option<(f64, Move)> = None;
-        let mut keep = |delta: f64, mv: Move| {
+        fn keep(best: &mut Option<(f64, Move)>, delta: f64, mv: Move) {
             if delta < -1e-7 && best.is_none_or(|(d, _)| delta < d) {
-                best = Some((delta, mv));
+                *best = Some((delta, mv));
             }
-        };
+        }
         let mut order: Vec<u32> = Vec::new();
         for &w in near.iter() {
             let w = w as usize;
             let b = plan.owner[w];
-            if b as usize == a && plan.plain_route[a] && ka > locked_a && self.ls_job[w] {
+            if b as usize == a
+                && self.within > 0
+                && plan.plain_route[a]
+                && ka > locked_a
+                && self.ls_job[w]
+            {
                 // Move u next to w on its own route: re-time the stretch
                 // between the two positions exactly.
                 let kw = plan.pos[w] as usize + 1;
@@ -3185,7 +3253,11 @@ impl<'a> Search<'a> {
                     let target = if after { kw } else { kw - 1 };
                     // Nodes target and ka - 1 bound the change when u moves
                     // earlier; nodes ka - 1 and target + 1 when it moves later.
-                    if target + 1 == ka || target == ka || target < locked_a {
+                    if target + 1 == ka
+                        || target == ka
+                        || target < locked_a
+                        || target.abs_diff(ka) > self.within
+                    {
                         continue;
                     }
                     order.clear();
@@ -3201,7 +3273,11 @@ impl<'a> Search<'a> {
                     if let Some(d) = ctx.stretch(ca, from, &order, to) {
                         let delta = d - (ca.cum_d[to] - ca.cum_d[from]);
                         if ca.dist + delta <= ctx.vehs[a].max_dist + EPS {
-                            keep(delta * ra.per_distance_m, Move::Within { u, w, after });
+                            keep(
+                                &mut best,
+                                delta * ra.per_distance_m,
+                                Move::Within { u, w, after },
+                            );
                         }
                     }
                 }
@@ -3227,6 +3303,7 @@ impl<'a> Search<'a> {
                                 && cb.dist + add <= vb.max_dist + EPS
                             {
                                 keep(
+                                    &mut best,
                                     out * ra.per_distance_m + add * rb.per_distance_m - fixed_a,
                                     Move::Relocate { u, w, after },
                                 );
@@ -3245,6 +3322,7 @@ impl<'a> Search<'a> {
                         && cb.dist + db <= vb.max_dist + EPS
                     {
                         keep(
+                            &mut best,
                             da * ra.per_distance_m + db * rb.per_distance_m,
                             Move::Swap { u, w },
                         );
@@ -3291,12 +3369,73 @@ impl<'a> Search<'a> {
                         && tails_ok
                     {
                         keep(
+                            &mut best,
                             (dist_a - ca.dist) * ra.per_distance_m
                                 + (dist_b - cb.dist) * rb.per_distance_m
                                 - if empty_b { rb.per_vehicle } else { 0. },
                             Move::Tails { u, w },
                         );
                     }
+                }
+            }
+        }
+        if best.is_none() && self.swap_star > 0 && plan.plain_route[a] && ka > locked_a {
+            let qu = &ctx.jobs[u].initial;
+            // u's best places per route, then each neighbour's place on u's route.
+            let mut top_u: Vec<(usize, [(f64, usize); 3])> = Vec::new();
+            for &w in near.iter().take(self.swap_star) {
+                let w = w as usize;
+                let b = plan.owner[w];
+                if b == NONE || b as usize == a || !self.ls_job[w] {
+                    continue;
+                }
+                let b = b as usize;
+                let (cb, nb, vb) = (&plan.caches[b], plan.routes[b].len(), &ctx.vehs[b]);
+                let kb = plan.pos[w] as usize + 1;
+                if plan.opaque[b]
+                    || !plan.plain_route[b]
+                    || kb <= vb.locked.len()
+                    || !eligible(u, b)
+                    || !eligible(w, a)
+                {
+                    continue;
+                }
+                let qw = &ctx.jobs[w].initial;
+                if !(0..ctx.dims).all(|d| {
+                    ca.load[0][d] - qu[d] + qw[d] <= ctx.vehs[a].cap[d] + EPS
+                        && cb.load[0][d] - qw[d] + qu[d] <= vb.cap[d] + EPS
+                }) {
+                    continue;
+                }
+                let (Some(out_u), Some(out_w)) = (removal, ctx.removal(cb, kb)) else {
+                    continue;
+                };
+                let tu = match top_u.iter().find(|(r, _)| *r == b) {
+                    Some((_, t)) => *t,
+                    None => {
+                        let t = ctx.top3(cb, nb, vb.locked.len(), u);
+                        top_u.push((b, t));
+                        t
+                    }
+                };
+                // Not next to the job leaving: that is a plain swap.
+                let free = |t: [(f64, usize); 3], k: usize| {
+                    t.into_iter()
+                        .find(|(d, at)| d.is_finite() && *at + 1 != k && *at != k)
+                };
+                let Some((in_u, ku)) = free(tu, kb) else {
+                    continue;
+                };
+                let Some((in_w, kw)) = free(ctx.top3(ca, na, locked_a, w), ka) else {
+                    continue;
+                };
+                let (da, db) = (out_u + in_w, out_w + in_u);
+                if ca.dist + da <= ctx.vehs[a].max_dist + EPS && cb.dist + db <= vb.max_dist + EPS {
+                    keep(
+                        &mut best,
+                        da * ra.per_distance_m + db * vb.rates.per_distance_m,
+                        Move::SwapStar { u, w, ku, kw },
+                    );
                 }
             }
         }
@@ -3352,6 +3491,13 @@ impl<'a> Search<'a> {
                 self.plan.routes[a].extend(tail_b);
                 self.plan.routes[b].extend(tail_a);
             }
+            Move::SwapStar { ku, kw, .. } => {
+                // Insertion nodes refer to the routes before the removals.
+                let x = self.plan.routes[a].remove(pu);
+                let y = self.plan.routes[b].remove(pw);
+                self.plan.routes[a].insert(kw - usize::from(kw > pu), y);
+                self.plan.routes[b].insert(ku - usize::from(ku > pw), x);
+            }
             Move::Within { .. } => unreachable!("applied above"),
         }
         let ok = self.refresh(a) && self.refresh(b);
@@ -3369,6 +3515,29 @@ impl<'a> Search<'a> {
         }
         self.ls_moves += 1;
         true
+    }
+
+    /// `polish` from every local-search job, until no move improves or the
+    /// deadline; outside the annealing, so nothing is rolled back.
+    fn polish_all(&mut self, deadline: Instant) {
+        if !self.ls {
+            return;
+        }
+        for _ in 0..8 {
+            let before = self.ls_moves;
+            let seeds: Vec<usize> = (0..self.ctx.jobs.len())
+                .filter(|&j| self.ls_job[j] && self.plan.owner[j] != NONE)
+                .collect();
+            for chunk in seeds.chunks(64) {
+                if Instant::now() >= deadline {
+                    return;
+                }
+                self.polish(chunk, &mut Vec::new());
+            }
+            if self.ls_moves == before {
+                return;
+            }
+        }
     }
 
     /// Granular local search from `seeds`: apply the best improving move of
@@ -4365,6 +4534,8 @@ impl<'a> Search<'a> {
         if !(0..n_jobs).any(|j| self.movable(j) || self.plan.owner[j] == NONE) {
             return 0;
         }
+        // Start from a local optimum of the constructed plan.
+        self.polish_all(deadline);
         let assigned = self
             .plan
             .owner
@@ -4573,6 +4744,11 @@ impl<'a> Search<'a> {
                 }
             }
         }
+        // A last descent on the published plan, SWAP* included.
+        let swap_star = self.swap_star;
+        self.swap_star = swap_star.max(10);
+        self.polish_all(Instant::now() + std::time::Duration::from_millis(50));
+        self.swap_star = swap_star;
         if self.diag {
             eprintln!(
                 "{}",
@@ -4976,6 +5152,20 @@ impl<'a> RouteTimer<'a> {
             .collect();
         self.ctx.emit(v, &seq, &mut self.sc)
     }
+
+    /// `time` with a reload before each listed stop index (multi-trip plans
+    /// that chose their own reload points).
+    pub fn time_trips(
+        &mut self,
+        v: usize,
+        stops: &[StopRef],
+        reload_before: &[usize],
+    ) -> Option<Route> {
+        self.sc.forced = Some(reload_before.to_vec());
+        let route = self.time(v, stops);
+        self.sc.forced = None;
+        route
+    }
 }
 
 /// Interchangeable vehicles: identical attributes, no locked or visited
@@ -5138,6 +5328,16 @@ pub(super) fn solve(
         uniform: false,
         ls_moves: 0,
         ls_reverts: 0,
+        // SWAP* in the annealing loop cost more iterations than it gained on the
+        // 400-1,000-customer VRPTW sets; the final descent always uses it.
+        swap_star: std::env::var("ROUTEFORGE_SWAPSTAR")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0),
+        within: std::env::var("ROUTEFORGE_WITHIN")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(8),
         diag,
     };
     search.ls_job = (0..p.jobs.len())

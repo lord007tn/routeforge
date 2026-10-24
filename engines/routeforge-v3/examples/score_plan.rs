@@ -29,6 +29,9 @@ struct Plan {
 struct PlanRoute {
     vehicle_id: String,
     stops: Vec<StopRef>,
+    /// Multi-trip plans: reload before these stop indices.
+    #[serde(default)]
+    reload_before: Vec<usize>,
 }
 
 /// Jobs kept when an infeasible route drops its violating work: walk the jobs
@@ -54,7 +57,7 @@ fn salvage(
             .copied()
             .filter(|s| kept.contains(&s.job))
             .collect();
-        match timed(p, net, timer, v, &seq) {
+        match timed(p, net, timer, v, &seq, &[]) {
             Ok(route) => km = route.distance_m / 1000.,
             Err(_) => {
                 kept.pop();
@@ -71,6 +74,7 @@ fn timed(
     timer: &mut Option<RouteTimer<'_>>,
     v: usize,
     stops: &[StopRef],
+    reload_before: &[usize],
 ) -> Result<Route, String> {
     let failure = match schedule_with_ride_repair(p, net, v, stops, None) {
         Ok(route) => match verify(p, &alone(p, &route)) {
@@ -79,7 +83,15 @@ fn timed(
         },
         Err(f) => f.code.to_string(),
     };
-    if let Some(route) = timer.as_mut().and_then(|t| t.time(v, stops)) {
+    // The plan's own reload points when it has them, else the kernel's split.
+    let kernel = |t: &mut RouteTimer<'_>| {
+        if reload_before.is_empty() {
+            t.time(v, stops)
+        } else {
+            t.time_trips(v, stops, reload_before)
+        }
+    };
+    if let Some(route) = timer.as_mut().and_then(kernel) {
         if verify(p, &alone(p, &route)).is_ok() {
             return Ok(route);
         }
@@ -174,7 +186,7 @@ fn main() {
                 p.jobs[*j].id.split('-').next().unwrap_or("")
             ))
         } else {
-            match timed(&p, &net, &mut timer, v, &r.stops) {
+            match timed(&p, &net, &mut timer, v, &r.stops, &r.reload_before) {
                 Ok(route) => {
                     km += route.distance_m / 1000.;
                     None

@@ -32,6 +32,22 @@ asks a dispatcher's question: **how much of the plan can actually be driven?**
 
 Budgets are max(30, jobs/20) seconds per solver on one pinned CPU, one seed.
 
+### Regional scenario (0.5.0)
+
+`--scenario regional` exercises the constraint families added in 0.5.0: a 240 km
+region with three depots and nine truck parks declared as rest areas; small vans
+(600 kg, cheap per kilometre) that may return to their depot twice for more goods
+(20 min per reload) and trucks (2.4 t, dearer per kilometre and hour, higher fixed
+cost) that make one trip; depot deliveries of 40–250 kg with all-day or three-hour
+windows; and EU driving rules with split breaks, extended days left for some
+drivers and part of the week's 56 h already driven.
+
+The adapters pass every vehicle's prices (fixed, per kilometre and per hour; arc
+based, so waiting is not priced) to OR-Tools, VROOM and PyVRP, and the reloads to
+PyVRP, the only one of them that models multi-trip routes. None of them models the
+driving rules or rest areas. Plans that choose their own reload points (PyVRP's and
+RouteForge's) are timed at those points.
+
 ## Run
 
 ```sh
@@ -41,6 +57,7 @@ export SCORE_BIN=../../engines/routeforge-v3/target/release/examples/score_plan
 python run.py out 250 500 --seconds 30 --cpu 2
 python run.py out 1000 --seconds 50 --cpu 2
 python report.py out-summary out/results.jsonl
+python run.py out-regional 250 500 --seconds 30 --cpu 2 --scenario regional
 ```
 
 ## Results
