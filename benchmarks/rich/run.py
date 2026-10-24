@@ -72,7 +72,10 @@ def main() -> None:
             print(sh([sys.executable, str(HERE / "generate.py"), str(n), str(args.seed), str(problem),
                       args.scenario]).stdout.strip())
             p = json.loads(problem.read_text())
+            # RouteForge searches until the budget, as the other solvers do: an
+            # iteration cap far beyond what the budget allows.
             p["config"]["time_limit_ms"] = int(args.seconds * 1000)
+            p["config"]["max_iterations"] = 100_000_000
             problem.write_text(json.dumps(p))
         for solver in args.solvers.split(","):
             plan = args.out / f"plan-{solver}-{n}-{args.seed}.json"

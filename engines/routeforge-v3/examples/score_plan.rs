@@ -96,6 +96,16 @@ fn timed(
             return Ok(route);
         }
     }
+    // The exact scheduler cannot model reloads or rest areas: report the
+    // kernel replay's cause for such routes.
+    if p.vehicles[v].reload.is_some() || !p.rest_areas.is_empty() {
+        if let Some(code) = timer
+            .as_mut()
+            .and_then(|t| t.failure(v, stops, reload_before))
+        {
+            return Err(code.to_string());
+        }
+    }
     Err(failure)
 }
 

@@ -432,7 +432,28 @@ so on large time-window instances speed buys quality directly.
   cache. A unit test compares it with `sim` on 20,000 random sequences (half of
   them infeasible): outcomes, costs and every cache array are bit-identical.
 - **Related-job rankings are cached per ruin seed** (128 nearest by
-  relatedness) instead of scoring every job on every iteration.
+  relatedness) instead of scoring every job on every iteration. When fewer than
+  64 of them can move (much unassigned or frozen work near the seed) the kernel
+  ranks every movable job as before; without that fallback the 20 s pure-kernel
+  runs on syn25k–syn100k left up to 49% more work unassigned.
+- **Empty vehicles are tried when used routes refuse a job.** Insertion
+  replays a bounded number of screened positions, cheapest first. A fixed
+  vehicle cost ranks every empty vehicle's positions behind those on used
+  routes, so when the replay rejected the cheap ones (driving rules, reload
+  detours) the budget ran out before any empty vehicle was tried. On the
+  regional 1,000-job request (50 s) RouteForge served 678 jobs with 46 of 83
+  vehicles. Removing one family at a time isolated it: without per-vehicle
+  prices every job was served, without reloads 822, without driving rules 690.
+  Insertion now tries the cheapest position of up to four empty vehicles before
+  giving up; the regional request is fully served (construction leaves 37 jobs
+  instead of 469).
+- **Kept on purpose: a biased duration estimate.** The insertion screen's
+  duration push counts the next stop's own wait twice. Correcting it ranks
+  positions before waiting stops, where routes have slack, later, so fewer of
+  the replayed candidates are feasible: on duration-priced fleet requests the
+  exact estimate left 263 instead of 200 jobs unassigned on syn25k and 13,696
+  instead of 10,831 on syn100k (20 s, one core). The replay prices every
+  candidate exactly either way.
 - **Local search after every recreate** on the re-inserted jobs: for each job
   and its 40 nearest neighbours by the proximity of Vidal et al. (2013), the best
   of relocate (before or after the neighbour), swap and 2-opt* (tail exchange

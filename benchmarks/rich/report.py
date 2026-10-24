@@ -17,7 +17,15 @@ LABELS = {
     "passenger_mixing": "mixed passengers",
     "ride_time": "ride time",
     "time_window_or_fuel": "windows, fuel or rests",
-    "capacity": "capacity or trips",
+    "capacity": "capacity",
+    "rest_rules": "driving rules",
+    "window_or_driver": "windows",
+    "return_distance_or_shift": "shift or distance",
+    "distance_or_shift": "shift or distance",
+    "route_duration": "route duration",
+    "reload_trips": "trip limit",
+    "reload_capacity": "capacity",
+    "capacity_or_mixing": "capacity",
 }
 SCENARIOS = {
     "city": "the same generated city fleet",

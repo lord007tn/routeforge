@@ -16,6 +16,8 @@ use std::{sync::Arc, time::Instant};
 
 const MAXD: usize = 4;
 const NONE: u32 = u32::MAX;
+/// Empty vehicles tried when no position on a used route takes a job.
+const EMPTY_TRIES: usize = 4;
 /// Rest areas tried per leg, by least detour, and areas allowed on one leg.
 const REST_AREA_CANDIDATES: usize = 4;
 const REST_AREA_HOPS: u8 = 2;
@@ -2629,10 +2631,16 @@ impl<'a> Ctx<'a> {
                     if cache.dist + detour > veh.max_dist + EPS {
                         continue;
                     }
-                    // The delay of node i + 1's service start shrinks by each
-                    // later wait until the end.
+                    // Waits from node i + 1 on absorb the push. This counts
+                    // node i + 1's own wait twice (`push` already starts from
+                    // its service start), which ranks positions before waiting
+                    // stops, where routes have slack, earlier: more replayed
+                    // candidates are then feasible. The exact estimate left
+                    // more work unassigned on duration-priced fleet requests
+                    // (24 Oct: syn25k 263 against 200, syn100k 13,696 against
+                    // 10,831 in 20 s); the replay prices every candidate exactly.
                     let push = (arr_next - cache.st[i + 1]).max(0.);
-                    let end_push = (push - cache.wait_after.get(i + 2).map_or(0., |w| *w)).max(0.);
+                    let end_push = (push - cache.wait_after[i + 1]).max(0.);
                     out.push(Cand {
                         delta: detour * o.per_distance_m
                             + end_push * o.per_duration_s
@@ -2703,7 +2711,7 @@ impl<'a> Ctx<'a> {
                         continue;
                     }
                     let push = (arr_next - cache.st[k + 1]).max(0.);
-                    let end_push = (push - cache.wait_after.get(k + 2).map_or(0., |w| *w)).max(0.);
+                    let end_push = (push - cache.wait_after[k + 1]).max(0.);
                     out.push(Cand {
                         delta: detour * o.per_distance_m
                             + end_push * o.per_duration_s
@@ -2897,8 +2905,10 @@ impl Move {
     }
 }
 
-/// Related jobs kept per ruin seed (string removal walks the nearest 64).
+/// Related jobs kept per ruin seed; string removal walks the nearest
+/// `RUIN_NEAR` movable ones.
 const RELATED: usize = 128;
+const RUIN_NEAR: usize = 64;
 /// Granular insertion neighbourhood (Vidal et al. use 40 for VRPTW).
 const GRANULAR: usize = 40;
 /// Neighbour lists cost O(n) per job; larger requests screen every position.
@@ -3168,6 +3178,42 @@ impl<'a> Search<'a> {
                 feasible += 1;
             }
             self.buf = buf;
+        }
+        // A fixed vehicle cost ranks every empty vehicle's positions behind
+        // those on used routes. When every tried position fails, try the
+        // cheapest position of a few empty vehicles before giving up: without
+        // this, a regional fleet with fixed costs left a third of its work
+        // unassigned that empty vehicles could serve (24 Oct).
+        if best.is_none() {
+            let mut empty: Vec<usize> = (0..cands.len())
+                .filter(|&n| self.plan.routes[cands[n].v as usize].is_empty())
+                .collect();
+            empty.sort_by(|&a, &b| cands[a].delta.total_cmp(&cands[b].delta));
+            let mut opened: Vec<u32> = Vec::new();
+            for n in empty {
+                let c = cands[n];
+                if opened.contains(&c.v) {
+                    continue;
+                }
+                if opened.len() >= EMPTY_TRIES {
+                    break;
+                }
+                opened.push(c.v);
+                let v = c.v as usize;
+                let route = std::mem::take(&mut self.plan.routes[v]);
+                self.ctx.build(&route, j, &c, &mut self.buf);
+                self.plan.routes[v] = route;
+                let buf = std::mem::take(&mut self.buf);
+                if let Some(cost) = self.ctx.eval(v, &buf, &mut self.sc) {
+                    let delta = cost - self.plan.costs[v];
+                    if best.is_none_or(|(_, d)| delta < d) {
+                        best = Some((v, delta));
+                        self.best_buf.clear();
+                        self.best_buf.extend_from_slice(&buf);
+                    }
+                }
+                self.buf = buf;
+            }
         }
         self.cands = cands;
         best
@@ -3640,6 +3686,17 @@ impl<'a> Search<'a> {
         for (rank, &x) in list.iter().enumerate() {
             if self.movable(x as usize) {
                 out.push((rank as f64, x as usize));
+            }
+        }
+        // With at least `RUIN_NEAR` movable jobs among them, these are the
+        // nearest movable jobs of all. Otherwise (much unassigned or frozen
+        // work near the seed) rank every movable job.
+        if out.len() < RUIN_NEAR && list.len() == RELATED {
+            out.clear();
+            for x in 0..self.ctx.jobs.len() {
+                if x != seed && self.movable(x) {
+                    out.push((self.relatedness(seed, x), x));
+                }
             }
         }
     }
@@ -4464,7 +4521,7 @@ impl<'a> Search<'a> {
         let ls_max = LMAX.min(assigned as f64 / used as f64).max(1.);
         let ks_max = 4. * AVG / (1. + ls_max) - 1.;
         let ks = 1 + (self.unit() * ks_max.max(0.)) as usize;
-        let near = 64.min(scores.len());
+        let near = RUIN_NEAR.min(scores.len());
         if near > 0 {
             scores.select_nth_unstable_by(near - 1, |a, b| a.0.total_cmp(&b.0));
             scores.truncate(near);
@@ -5165,6 +5222,34 @@ impl<'a> RouteTimer<'a> {
         let route = self.time(v, stops);
         self.sc.forced = None;
         route
+    }
+
+    /// Why the replay cannot time `stops` (at the plan's reload points when
+    /// given): the first rule it breaks, `None` when it times them.
+    pub fn failure(
+        &mut self,
+        v: usize,
+        stops: &[StopRef],
+        reload_before: &[usize],
+    ) -> Option<&'static str> {
+        let seq: Vec<Stop> = stops
+            .iter()
+            .map(|s| Stop {
+                job: s.job as u32,
+                act: s.activity as u16,
+                place: self.ctx.default_places(v, s.job)[s.activity] as u16,
+            })
+            .collect();
+        self.sc.forced = (!reload_before.is_empty()).then(|| reload_before.to_vec());
+        let outcome = self.ctx.timed(v, &seq, &mut self.sc, None, None);
+        self.sc.forced = None;
+        match outcome {
+            Ok(_) => None,
+            Err(Fail::Ride(..)) => Some("ride_time"),
+            Err(Fail::Exposure(..)) => Some("cargo_exposure"),
+            Err(Fail::Fuel) => Some("fuel"),
+            Err(Fail::Other(code)) => Some(code),
+        }
     }
 }
 
