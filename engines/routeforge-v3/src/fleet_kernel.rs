@@ -18,6 +18,8 @@ const MAXD: usize = 4;
 const NONE: u32 = u32::MAX;
 /// Empty vehicles tried when no position on a used route takes a job.
 const EMPTY_TRIES: usize = 4;
+/// Eligible fleets up to this size are screened route by route (`nearby`).
+const EXHAUSTIVE_VEHICLES: usize = 300;
 /// Rest areas tried per leg, by least detour, and areas allowed on one leg.
 const REST_AREA_CANDIDATES: usize = 4;
 const REST_AREA_HOPS: u8 = 2;
@@ -109,6 +111,9 @@ struct Veh<'a> {
     /// Reload location, loading time and trips per route (`Vehicle::reload`).
     reload: Option<(usize, f64, usize)>,
     depot_loading: bool,
+    /// The fixed cost exceeds this vehicle's cost of 10 km and 1,000 s of
+    /// driving: insertion ranks its empty route far behind used routes.
+    dear_to_open: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -658,6 +663,10 @@ impl<'a> Ctx<'a> {
                         )
                     }),
                     depot_loading: v.depot_loading_allowed,
+                    dear_to_open: {
+                        let o = v.rates(&p.objective);
+                        o.per_vehicle > 10_000. * o.per_distance_m + 1_000. * o.per_duration_s
+                    },
                 }
             })
             .collect();
@@ -2964,7 +2973,7 @@ impl<'a> Search<'a> {
         // the number of jobs (screening dominates at 7,500 vehicles). Either
         // way only the first empty vehicle of each interchangeable class is
         // screened: its twins would give identical candidates.
-        if vehicles.len() <= 300 {
+        if vehicles.len() <= EXHAUSTIVE_VEHICLES {
             let mut out = Vec::with_capacity(vehicles.len());
             for &v in vehicles {
                 if self.plan.routes[v].is_empty() && !self.first_of_class(v) {
@@ -3134,6 +3143,7 @@ impl<'a> Search<'a> {
         // Bound exact replays per route so one route's near-ties cannot
         // exhaust the allowance before other routes are tried.
         let mut per_route: Vec<(u32, u8)> = Vec::new();
+        let mut tried_empty = false;
         for n in 0..cands.len() {
             if tried >= exact_tries.max(1) * 12 || feasible >= exact_tries {
                 break;
@@ -3163,6 +3173,7 @@ impl<'a> Search<'a> {
             }
             tried += 1;
             let v = c.v as usize;
+            tried_empty |= self.plan.routes[v].is_empty();
             let route = std::mem::take(&mut self.plan.routes[v]);
             self.ctx.build(&route, j, c, &mut self.buf);
             self.plan.routes[v] = route;
@@ -3179,14 +3190,23 @@ impl<'a> Search<'a> {
             }
             self.buf = buf;
         }
-        // A fixed vehicle cost ranks every empty vehicle's positions behind
-        // those on used routes. When every tried position fails, try the
-        // cheapest position of a few empty vehicles before giving up: without
-        // this, a regional fleet with fixed costs left a third of its work
-        // unassigned that empty vehicles could serve (24 Oct).
-        if best.is_none() {
+        // A large fixed vehicle cost ranks every empty vehicle's positions
+        // behind those on used routes. When every tried position fails and
+        // none of them opened a vehicle, try the cheapest positions of a few
+        // empty vehicles whose fixed cost is large (`Veh::dear_to_open`) before
+        // giving up. Without this, a regional fleet with fixed costs left a
+        // third of its work unassigned that empty vehicles could serve. Where
+        // the fixed cost is small next to driving costs, untried empty
+        // vehicles are simply poor options: opening them for hard jobs left
+        // about 20% more work unassigned on the 100k fleet request (24 Oct).
+        // Exact-scheduler vehicles are too slow here.
+        if best.is_none() && !tried_empty {
             let mut empty: Vec<usize> = (0..cands.len())
-                .filter(|&n| self.plan.routes[cands[n].v as usize].is_empty())
+                .filter(|&n| {
+                    let c = &cands[n];
+                    let veh = &self.ctx.vehs[c.v as usize];
+                    self.plan.routes[c.v as usize].is_empty() && !veh.exact_only && veh.dear_to_open
+                })
                 .collect();
             empty.sort_by(|&a, &b| cands[a].delta.total_cmp(&cands[b].delta));
             let mut opened: Vec<u32> = Vec::new();

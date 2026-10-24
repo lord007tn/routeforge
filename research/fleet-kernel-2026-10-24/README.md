@@ -445,8 +445,14 @@ so on large time-window instances speed buys quality directly.
   vehicles. Removing one family at a time isolated it: without per-vehicle
   prices every job was served, without reloads 822, without driving rules 690.
   Insertion now tries the cheapest position of up to four empty vehicles before
-  giving up; the regional request is fully served (construction leaves 37 jobs
-  instead of 469).
+  giving up, when no tried position opened a vehicle and the vehicle is dear
+  to open (its fixed cost exceeds its cost of 10 km and 1,000 s of driving);
+  the regional request is fully served (construction leaves 37 jobs instead
+  of 469). Without that last condition the fallback also fired on the fleet
+  requests, where a vehicle costs 100 against 1 per metre, and opening distant
+  vehicles for hard jobs left far more work unassigned (syn25k 604–653 instead
+  of 183, syn100k up to 26,380 instead of 10,018, 20 s); with it, both match
+  0.4.0.
 - **Kept on purpose: a biased duration estimate.** The insertion screen's
   duration push counts the next stop's own wait twice. Correcting it ranks
   positions before waiting stops, where routes have slack, later, so fewer of
