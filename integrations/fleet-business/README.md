@@ -9,6 +9,10 @@ The module is an initial business layer. It does not prove global profit optimal
 ```sh
 cargo run --release --manifest-path integrations/fleet-business/Cargo.toml < request.json > result.json
 cargo test --manifest-path integrations/fleet-business/Cargo.toml
+
+# One eight-kg order split across two five-kg trucks; reward counted once.
+cargo run --release --manifest-path integrations/fleet-business/Cargo.toml \
+  < integrations/fleet-business/examples/split-order.json
 ```
 
 The CLI reads one JSON `Request` from standard input and emits one JSON `ResultSet`. Invalid input returns a nonzero exit code with an `errors` object on standard error. `problem` is the full [canonical RouteForge problem](../../engines/routeforge-v3/README.md), not a reduced business schema.

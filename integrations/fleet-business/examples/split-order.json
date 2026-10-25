@@ -1,0 +1,34 @@
+{
+  "problem": {
+    "locations": ["depot", "customer-north", "customer-south"],
+    "resources": ["kg", "pallets"],
+    "travel": {"kind": "synthetic_euclidean", "coordinates_m": [[0, 0], [1000, 0], [0, 2000]], "speed_mps": 10},
+    "vehicles": [
+      {"id": "truck-a", "start": 0, "end": 0, "shift": {"start_s": 0, "end_s": 3600}, "capacity": [5, 1]},
+      {"id": "truck-b", "start": 0, "end": 0, "shift": {"start_s": 0, "end_s": 3600}, "capacity": [5, 1]}
+    ],
+    "jobs": [
+      {"id": "order-piece-a", "initial_load": [4, 1], "activities": [
+        {"id": "deliver", "kind": "delivery", "load_change": [-4, -1], "places": [
+          {"location": 1, "service_s": 60, "windows": [{"start_s": 0, "end_s": 1800}]}
+        ]}
+      ]},
+      {"id": "order-piece-b", "initial_load": [4, 1], "activities": [
+        {"id": "deliver", "kind": "delivery", "load_change": [-4, -1], "places": [
+          {"location": 2, "service_s": 60, "windows": [{"start_s": 0, "end_s": 1800}]}
+        ]}
+      ]}
+    ],
+    "required_job_ids": ["order-piece-a", "order-piece-b"],
+    "config": {"time_limit_ms": 1000, "max_iterations": 100, "seed": 1, "allow_partial": false}
+  },
+  "terms": {
+    "currency": "USD", "policy": "weighted",
+    "weights": {"profit": 3, "cost": 1, "time": 2500, "service": 100},
+    "costs": {"per_km_minor": 100, "per_hour_minor": 2000, "per_litre_minor": 180, "per_vehicle_minor": 500},
+    "contracts": [{"id": "split-order", "revenue_minor": 5000, "reward": "all_or_nothing",
+      "pieces": [{"job_id": "order-piece-a", "units": 4}, {"job_id": "order-piece-b", "units": 4}]}]
+  },
+  "time_limit_ms": 5000,
+  "max_candidates": 4
+}
