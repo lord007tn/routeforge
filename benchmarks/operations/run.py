@@ -32,12 +32,18 @@ def run(args):
                 "source_dirty": bool(subprocess.check_output([args.git, "status", "--porcelain", "--untracked-files=normal"], cwd=Path(__file__).parent)),
                 "platform": platform.platform(), "cpu": args.cpu, "kernel": args.kernel,
                 "budget_ms": args.budget_ms, "process_timeout_s": args.timeout,
+                "max_stops_per_truck": args.max_stops,
                 "synthetic": True, "started_unix_s": time.time()}
     write(args.output / "manifest.json", manifest)
     prefix = ["taskset", "-c", str(args.cpu)] if args.cpu is not None else []
     rows = []
     for seed in args.seeds:
         problem = generate(args.jobs, args.trucks, seed, args.budget_ms)
+        if args.max_stops is not None:
+            if args.max_stops < 1:
+                raise ValueError("max_stops must be positive")
+            for vehicle in problem["vehicles"]:
+                vehicle["max_stops"] = args.max_stops
         previous, unavailable = None, set()
         cases = ["cold"]
         if args.dynamic:
@@ -113,6 +119,7 @@ def run(args):
                         outcome="verified" if replay.returncode == 0 else "replay_failed",
                         served_jobs=len(problem["jobs"]) - len(solution["unassigned"]),
                         unassigned=len(solution["unassigned"]), dispatchable=solution["dispatchable"],
+                        used_trucks=sum(bool(r["stops"]) for r in solution["routes"]),
                         solver_elapsed_ms=solution["statistics"]["elapsed_ms"],
                         distance_m=solution["total_distance_m"], duration_s=solution["total_duration_s"])
                     previous = solution if row["verified"] else None
@@ -143,5 +150,6 @@ if __name__ == "__main__":
     parser.add_argument("--kernel", choices=["0", "1", "auto", "hybrid"], default="auto")
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--dynamic", action="store_true")
+    parser.add_argument("--max-stops", type=int, help="Override each truck's activity limit to exercise occupied fleets")
     parser.add_argument("--git", default="git", help="Use git.exe when WSL reads a Windows-created worktree")
     raise SystemExit(run(parser.parse_args()))

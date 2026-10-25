@@ -19,6 +19,9 @@ python benchmarks/operations/run.py /path/to/routeforge /tmp/operations-small \
   --jobs 100 --trucks 50 --seeds 1 2 3 --budget-ms 2000 --cpu 2 --dynamic
 python benchmarks/operations/run.py /path/to/routeforge /tmp/operations-large \
   --jobs 5000 --trucks 2500 --seeds 1 2 3 --budget-ms 20000 --cpu 2
+# At most two paired jobs per truck: full 10k-job coverage needs 5k occupied trucks.
+python benchmarks/operations/run.py /path/to/routeforge /tmp/operations-occupied \
+  --jobs 10000 --trucks 5000 --max-stops 4 --seeds 1 2 3 --budget-ms 30000 --cpu 2
 ```
 
 Dynamic cases carry the prior plan as a hint through a storm/traffic revision,
