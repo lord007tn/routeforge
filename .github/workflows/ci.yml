@@ -55,4 +55,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Byte-compile benchmark and tool scripts
-        run: python -m compileall -q benchmarks tools
+        run: python -m compileall -q benchmarks tools integrations/providers
+      - name: Provider acquisition boundaries
+        run: python -m unittest discover -s integrations/providers -p 'test_*.py'

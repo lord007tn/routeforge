@@ -20,9 +20,18 @@ publishes is replayed by an independent verifier that does not trust the search.
   returned; work that cannot be served is reported as unassigned.
 * **Live replanning.** Accepted prefixes, onboard custody, completed history,
   vehicles between stops, and new or changed jobs mid-day.
-* **Competitive on the academic benchmarks**, and ahead where the rules get real.
+* **Measured on classic benchmarks and rich fleets**, with coverage and replay
+  reported separately from route cost.
 
 ## Results
+
+**Operational scale (0.6.0)**: 51 of 51 three-seed solve/replan outputs cover every
+required job and pass fresh replay. A four-stop limit forces **5,000 occupied
+vehicles (3,000 cargo trucks and 2,000 minibuses)** for **10,000 pickup/delivery jobs (20,000 stops)**; all three seeds
+finish in 29.997–30.091 s on one pinned CPU, using at most 140.7 MiB RSS.
+Twenty of 51 external process times exceed their nominal search budgets. These
+are synthetic locations and observations, not real-road production capacity.
+[Inputs, method, counts and limits](docs/results/0.6.0/README.md).
 
 **Classic VRPTW and PDPTW**: 184 Solomon, Gehring–Homberger and Li–Lim
 instances, one core, equal budgets (10 s at 100 customers up to 100 s at 1,000),
@@ -118,6 +127,14 @@ A successful exit can carry a valid **partial** plan: check `unassigned` and
 | Multi-vehicle | Synchronized cargo transfers between vehicles |
 | Cost | Distance, duration, fuel and fixed weights, per vehicle when declared |
 | Business | Service-, profit-, time- or cost-first job selection (`integrations/fleet-business`) |
+
+The [operational requirements ledger](docs/OPERATIONAL-CONSTRAINTS.md) maps the
+full fleet requirements to executable regression evidence and current limits.
+The business integration also supports explicit weighted profit/cost/time/service
+tradeoffs. [Provider capture tools](integrations/providers/README.md) acquire
+Google Routes traffic snapshots and Open-Meteo weather; Google execution needs
+separate billing opt-in. [Operational benchmarks](benchmarks/operations/README.md)
+exercise serial input revisions and fleets with thousands of trucks.
 
 Every constraint is active only when the request declares it. The
 [constraint contract](research/fleet-coverage-2026-10-21/CONSTRAINT-CONTRACT.md)

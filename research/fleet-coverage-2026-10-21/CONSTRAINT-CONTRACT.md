@@ -18,6 +18,19 @@ implementation supersedes the older business notes' statements that driver
 calendars, cargo exposure and direct transfers are entirely unimplemented.
 Established routing methods and these engineering choices carry no novelty claim.
 
+### 25 October operational extension
+
+The [current operational ledger](../../docs/OPERATIONAL-CONSTRAINTS.md) maps the
+owner's full request to supported representations and remaining gaps. Version
+0.6.0 adds a weighted business policy, one-shot provider acquisition alongside
+the saved-data boundary, onboard partial-delivery/capacity and closure/reopening
+regressions, and an operational benchmark with explicit large truck counts and
+serial incident revisions. Google acquisition is implemented but no billable
+provider execution is claimed; Open-Meteo capture is separate from accuracy or
+route-wide coverage. The application still owns durable authenticated input
+ordering, freshness, physical recovery and current-revision publication. Future
+scheduled capacity changes, arbitrary convoys and transfer networks remain gaps.
+
 ## Invariants for every candidate
 
 1. Hard physical constraints precede coverage, profit and cost. Every emitted
