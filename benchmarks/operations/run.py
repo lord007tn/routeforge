@@ -94,6 +94,7 @@ def run(args):
                 result = subprocess.run(prefix + timing + [str(binary), "replan" if is_replan else "solve", str(input_path), str(output_path)],
                     env=environment, capture_output=True, timeout=args.timeout)
                 row["wall_s"] = round(time.monotonic() - start, 3)
+                row["wall_within_budget"] = row["wall_s"] <= args.budget_ms / 1000
                 (directory / "stderr.txt").write_bytes(result.stderr)
                 if timing and (directory / "rss.txt").exists():
                     values = (directory / "rss.txt").read_text().splitlines()
@@ -112,13 +113,14 @@ def run(args):
                         outcome="verified" if replay.returncode == 0 else "replay_failed",
                         served_jobs=len(problem["jobs"]) - len(solution["unassigned"]),
                         unassigned=len(solution["unassigned"]), dispatchable=solution["dispatchable"],
+                        solver_elapsed_ms=solution["statistics"]["elapsed_ms"],
                         distance_m=solution["total_distance_m"], duration_s=solution["total_duration_s"])
                     previous = solution if row["verified"] else None
                     if is_replan:
                         row["reassigned_jobs"] = payload["audit"]["reassigned_jobs"]
                         row["changed_successors"] = payload["audit"]["changed_successors"]
             except subprocess.TimeoutExpired:
-                row.update(outcome="timeout", wall_s=round(time.monotonic() - start, 3))
+                row.update(outcome="timeout", wall_s=round(time.monotonic() - start, 3), wall_within_budget=False)
                 previous = None
             rows.append(row)
             # Write each receipt immediately so interruptions retain completed arms.
