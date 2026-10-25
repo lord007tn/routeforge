@@ -1,9 +1,13 @@
 # Operational and fleet-size benchmark
 
 This benchmark extends the classic and rich comparisons with **serial event
-replanning and explicitly large truck counts**. It is fictional: distinct planar
+replanning and explicitly large fleet counts**. It is fictional: distinct planar
 pickup/drop locations are synthetic metres, not real roads or provider forecasts.
 No cross-solver superiority follows from these runs.
+
+`--trucks` counts the whole mixed fleet: three fifths cargo trucks and two fifths
+passenger minibuses. Results distinguish occupied cargo trucks and passenger
+vehicles; the legacy `used_trucks` field is the total occupied mixed fleet.
 
 The generator declares kg, pallets and seats; heterogeneous trucks/minibuses;
 male/female passenger groups with nonmixing and matching driver permissions;
@@ -19,7 +23,7 @@ python benchmarks/operations/run.py /path/to/routeforge /tmp/operations-small \
   --jobs 100 --trucks 50 --seeds 1 2 3 --budget-ms 2000 --cpu 2 --dynamic
 python benchmarks/operations/run.py /path/to/routeforge /tmp/operations-large \
   --jobs 5000 --trucks 2500 --seeds 1 2 3 --budget-ms 20000 --cpu 2
-# At most two paired jobs per truck: full 10k-job coverage needs 5k occupied trucks.
+# At most two paired jobs per vehicle: full coverage needs 5k occupied vehicles.
 python benchmarks/operations/run.py /path/to/routeforge /tmp/operations-occupied \
   --jobs 10000 --trucks 5000 --max-stops 4 --seeds 1 2 3 --budget-ms 30000 --cpu 2
 ```

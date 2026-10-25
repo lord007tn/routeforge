@@ -39,7 +39,7 @@ UTC. Measured results live in [docs/results](docs/results/).
   incident revisions and explicit available/occupied truck counts. All **51/51**
   measured plans cover all required jobs and pass fresh independent replay.
 - The occupied-fleet case serves **10,000 jobs / 20,000 mandatory stops on 5,000
-  occupied trucks** on each seed: 29.997–30.091 s external wall time on one pinned
+  occupied vehicles (3,000 cargo trucks and 2,000 minibuses)** on each seed: 29.997–30.091 s external wall time on one pinned
   CPU, up to 140.7 MiB RSS. These are synthetic coordinates and observations.
   Twenty of 51 process times exceed their nominal search budgets; no hard
   deadline, real-road production capacity or global optimality is claimed.

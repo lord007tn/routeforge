@@ -2,18 +2,19 @@
 
 All **51 of 51** outputs were complete, dispatchable and independently replayed.
 The occupied-fleet profile served **10,000 paired jobs / 20,000 mandatory
-activities with exactly 5,000 occupied trucks**, on all three seeds. Its external
+activities with exactly 5,000 occupied vehicles (3,000 cargo trucks and 2,000
+passenger minibuses)**, on all three seeds. Its external
 solve-process wall times were 29.997–30.091 seconds (median 30.083); the 30-second
 nominal search budget was exceeded by process overhead on two seeds. These are
 synthetic feasibility/scale measurements, not real-road or production acceptance.
 
-| Cohort | Runs | Jobs | Max activities | Input trucks | Used trucks | Complete + replayed | Process wall s | Max RSS MiB | Wall overruns |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| cold-10000 | 3 | 10000 | 20000 | 5000 | 626–627 | 3/3 | 29.795–30.336 | 122.7 | 1 |
-| cold-5000 | 3 | 5000 | 10000 | 2500 | 314 | 3/3 | 19.749–19.836 | 65.6 | 0 |
-| dynamic-100 | 21 | 100–101 | 202 | 50 | 8 | 21/21 | 1.970–2.538 | 9.1 | 9 |
-| dynamic-1000 | 21 | 1000–1001 | 2002 | 1000 | 64 | 21/21 | 9.850–10.483 | 32.6 | 8 |
-| occupied-10000 | 3 | 10000 | 20000 | 5000 | 5000 | 3/3 | 29.997–30.091 | 140.7 | 2 |
+| Cohort | Runs | Jobs | Max activities | Input vehicles | Used vehicles | Used cargo trucks | Complete + replayed | Process wall s | Max RSS MiB | Wall overruns |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| cold-10000 | 3 | 10000 | 20000 | 5000 | 626–627 | 376–377 | 3/3 | 29.795–30.336 | 122.7 | 1 |
+| cold-5000 | 3 | 5000 | 10000 | 2500 | 314 | 188 | 3/3 | 19.749–19.836 | 65.6 | 0 |
+| dynamic-100 | 21 | 100–101 | 202 | 50 | 8 | 4 | 21/21 | 1.970–2.538 | 9.1 | 9 |
+| dynamic-1000 | 21 | 1000–1001 | 2002 | 1000 | 64 | 38 | 21/21 | 9.850–10.483 | 32.6 | 8 |
+| occupied-10000 | 3 | 10000 | 20000 | 5000 | 5000 | 3000 | 3/3 | 29.997–30.091 | 140.7 | 2 |
 
 ## Method and interpretation
 
@@ -34,9 +35,10 @@ synthetic feasibility/scale measurements, not real-road or production acceptance
   The 1k-truck final arm declares 100 unavailable trucks and 100 forbidden drivers.
   Onboard partial-delivery/capacity and closure/driver behavior is covered by
   separate native regressions, not inferred from these depot traces.
-- Input trucks and occupied routes are reported separately. The four-stop
+- The mixed fleet is three fifths cargo trucks and two fifths passenger minibuses.
+  Input vehicles, occupied routes and used cargo trucks are reported separately. The four-stop
   occupied profile forces at least 5,000 routes for 20,000 activities; all 5,000
-  are actually used. The less constrained 5k-truck profile uses only 626–627.
+  are actually used, including 3,000 cargo trucks. The less constrained 5k-vehicle profile uses only 626–627 vehicles.
 - Each successful solve/replan was freshly checked by `validate` or
   `validate-replan` against its saved input. **20 of 51** external process times
   exceeded the nominal search budget. All internal validity/coverage results
@@ -59,6 +61,8 @@ The complete environment/source/budget declarations are in [manifests.json](mani
 
 Raw input/output/replay/stderr files are not published. The CSV's `used_trucks` column for the
 first four cohorts was derived from those retained outputs after measurement;
+the cargo/passenger split is derived from the retained vehicle capacities and
+occupied route IDs for every cohort (and is now recorded by the runner);
 the occupied cohort records it directly. No raw customer data is involved.
 Reproduce with [the generator and runner](../../../benchmarks/operations/README.md).
 

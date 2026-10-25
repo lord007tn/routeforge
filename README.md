@@ -27,7 +27,7 @@ publishes is replayed by an independent verifier that does not trust the search.
 
 **Operational scale (0.6.0)**: 51 of 51 three-seed solve/replan outputs cover every
 required job and pass fresh replay. A four-stop limit forces **5,000 occupied
-trucks** for **10,000 pickup/delivery jobs (20,000 stops)**; all three seeds
+vehicles (3,000 cargo trucks and 2,000 minibuses)** for **10,000 pickup/delivery jobs (20,000 stops)**; all three seeds
 finish in 29.997–30.091 s on one pinned CPU, using at most 140.7 MiB RSS.
 Twenty of 51 external process times exceed their nominal search budgets. These
 are synthetic locations and observations, not real-road production capacity.

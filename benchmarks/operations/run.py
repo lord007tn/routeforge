@@ -115,11 +115,14 @@ def run(args):
                     (directory / "replay-stderr.txt").write_bytes(replay.stderr)
                     payload = json.loads(output_path.read_text())
                     solution = payload["solution"] if is_replan else payload
+                    used_ids = {r["vehicle_id"] for r in solution["routes"] if r["stops"]}
                     row.update(verified=replay.returncode == 0,
                         outcome="verified" if replay.returncode == 0 else "replay_failed",
                         served_jobs=len(problem["jobs"]) - len(solution["unassigned"]),
                         unassigned=len(solution["unassigned"]), dispatchable=solution["dispatchable"],
                         used_trucks=sum(bool(r["stops"]) for r in solution["routes"]),
+                        used_cargo_trucks=sum(v["id"] in used_ids and v["capacity"][2] == 0 for v in problem["vehicles"]),
+                        used_passenger_vehicles=sum(v["id"] in used_ids and v["capacity"][2] > 0 for v in problem["vehicles"]),
                         solver_elapsed_ms=solution["statistics"]["elapsed_ms"],
                         distance_m=solution["total_distance_m"], duration_s=solution["total_duration_s"])
                     previous = solution if row["verified"] else None
