@@ -53,6 +53,25 @@ Policies compare verified candidates lexicographically:
 | `profit_first` | Higher projected contribution | Higher served priority/count, then shorter fleet duration |
 | `time_first` | Shorter summed fleet route duration | Higher contribution, then served priority/count |
 | `cost_first` | Lower operating cost | Higher contribution, then served priority/count |
+| `weighted` | Higher declared weighted utility | Higher served priority/count, contribution, then shorter duration |
+
+For `weighted`, declare `terms.weights`, for example
+`{"profit":3,"cost":1,"time":2500,"service":100}`. These nonnegative integer
+weights value each minor currency unit of projected contribution, each minor
+unit of operating cost, each fleet hour, and each served priority point,
+respectively. At least one must be positive. Other policies reject `weights`
+rather than ignoring them. Cost is already subtracted within contribution;
+an additional cost weight intentionally gives operating expense extra emphasis.
+
+Utility is `profit*contribution - cost*operating_cost - time*duration_hours
++ service*served_priority`. Duration is rounded upward to a millisecond; the
+reported `weighted_score` is utility multiplied by 3,600,000, using exact `i128`
+integer arithmetic. Monetary precision and overflow checks below still apply.
+Weights are relative values in explicit units, not percentages. Hard constraints,
+required work and accepted custody always precede utility. As with the other
+policies, optional work can be omitted and portfolio optimality is not proven.
+Inside a selected subset, distance/fuel/fixed rates are scaled by `profit+cost`
+and time adds `time/3600` per second to guide route search toward the same tradeoff.
 
 Summed fleet duration includes scheduled waiting and service, rather than the fleet's latest finishing time. `time_first`, `cost_first`, and `profit_first` may intentionally choose no optional work. Required jobs and jobs protected by onboard state or locked activity prefixes remain in every selection. Original `allow_partial: false` also remains binding: a candidate omitting optional jobs cannot become dispatchable through this layer.
 

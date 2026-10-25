@@ -5,7 +5,7 @@ use routeforge::{
     travel::Network,
 };
 use routeforge_business::{
-    Contract, Costs, Piece, Policy, Request, ResultSet, Reward, Terms, evaluate, optimize,
+    Contract, Costs, Piece, Policy, Request, ResultSet, Reward, Terms, Weights, evaluate, optimize,
 };
 use serde_json::json;
 use std::{
@@ -40,6 +40,7 @@ fn terms(policy: Policy, contracts: Vec<Contract>) -> Terms {
     Terms {
         currency: "USD".into(),
         policy,
+        weights: None,
         costs: Costs {
             per_km_minor: 100,
             per_hour_minor: 0,
@@ -178,6 +179,52 @@ fn required_loss_making_delivery_remains_an_obligation() {
     assert_eq!(best.evaluation.served_jobs, 1);
     assert!(best.solution.unassigned.is_empty());
     assert!(best.solution.dispatchable);
+}
+
+#[test]
+fn weighted_policy_trades_profit_against_time_and_retains_required_work() {
+    let mut req = request(problem(&[1000.], 1, 1.), Policy::Weighted);
+    req.terms.contracts[0].revenue_minor = 300;
+    req.terms.weights = Some(Weights {
+        profit: 1,
+        ..Weights::default()
+    });
+    let best = optimize(&req).unwrap().best.unwrap();
+    assert_eq!(best.evaluation.served_jobs, 1);
+    assert_eq!(best.evaluation.projected_contribution_minor, 100);
+    assert_eq!(best.evaluation.weighted_score, Some(360_000_000));
+
+    req.terms.weights.as_mut().unwrap().time = 3600;
+    let best = optimize(&req).unwrap().best.unwrap();
+    assert_eq!(best.evaluation.served_jobs, 0);
+    assert_eq!(best.evaluation.weighted_score, Some(0));
+
+    req.problem.required_job_ids = vec!["job-0".into()];
+    let best = optimize(&req).unwrap().best.unwrap();
+    assert_eq!(best.evaluation.served_jobs, 1);
+    // 100 profit points minus 2000 seconds at 3600 points/hour.
+    assert_eq!(best.evaluation.weighted_score, Some(-6_840_000_000));
+    routeforge::verify(&req.problem, &best.solution).unwrap();
+}
+
+#[test]
+fn weighted_policy_requires_explicit_nonzero_weights_and_checks_extreme_values() {
+    let p = problem(&[1000.], 1, 1.);
+    let mut t = terms(Policy::Weighted, vec![]);
+    assert!(t.validate(&p).is_err());
+    t.weights = Some(Weights::default());
+    assert!(t.validate(&p).is_err());
+    t.weights = Some(Weights {
+        profit: u32::MAX,
+        cost: u32::MAX,
+        time: u32::MAX,
+        service: u32::MAX,
+    });
+    t.costs.per_vehicle_minor = u64::MAX - 200;
+    let e = evaluate(&p, &t, &scheduled(&p, &[vec![0]])).unwrap();
+    assert!(e.weighted_score.unwrap() < 0);
+    t.policy = Policy::ProfitFirst;
+    assert!(t.validate(&p).is_err());
 }
 
 #[test]

@@ -152,6 +152,7 @@ fn main() {
         terms: Terms {
             currency: "USD".into(),
             policy: Policy::ProfitFirst,
+            weights: None,
             costs: Costs {
                 per_km_minor: 50,
                 per_hour_minor: 2000,

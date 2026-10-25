@@ -2574,8 +2574,21 @@ impl<'a> Ctx<'a> {
                         if !x.allows(v) {
                             continue;
                         }
-                        let Some(s) = Self::window_start(&x.windows, t + self.tlb_to(l, x.loc))
-                        else {
+                        // A free-flow arrival can choose a closed place over a
+                        // reachable alternative. Rank alternatives with the
+                        // actual FIFO arrival when this directed leg varies.
+                        // Only arrival is used; load-dependent fuel is replayed
+                        // with the real prefix load for every surviving move.
+                        let arrival = if self.net.is_static(l, x.loc) {
+                            t + self.tlb_to(l, x.loc)
+                        } else {
+                            let Some(leg) = self.net.leg(l, x.loc, t, &self.p.vehicles[v], &[])
+                            else {
+                                continue;
+                            };
+                            leg.arrival_s
+                        };
+                        let Some(s) = Self::window_start(&x.windows, arrival) else {
                             continue;
                         };
                         let metres = self.dist_to(l, x.loc) + self.dist(x.loc, next);

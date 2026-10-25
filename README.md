@@ -20,7 +20,8 @@ publishes is replayed by an independent verifier that does not trust the search.
   returned; work that cannot be served is reported as unassigned.
 * **Live replanning.** Accepted prefixes, onboard custody, completed history,
   vehicles between stops, and new or changed jobs mid-day.
-* **Competitive on the academic benchmarks**, and ahead where the rules get real.
+* **Measured on classic benchmarks and rich fleets**, with coverage and replay
+  reported separately from route cost.
 
 ## Results
 
@@ -118,6 +119,14 @@ A successful exit can carry a valid **partial** plan: check `unassigned` and
 | Multi-vehicle | Synchronized cargo transfers between vehicles |
 | Cost | Distance, duration, fuel and fixed weights, per vehicle when declared |
 | Business | Service-, profit-, time- or cost-first job selection (`integrations/fleet-business`) |
+
+The [operational requirements ledger](docs/OPERATIONAL-CONSTRAINTS.md) maps the
+full fleet requirements to executable regression evidence and current limits.
+The business integration also supports explicit weighted profit/cost/time/service
+tradeoffs. [Provider capture tools](integrations/providers/README.md) acquire
+Google Routes traffic snapshots and Open-Meteo weather; Google execution needs
+separate billing opt-in. [Operational benchmarks](benchmarks/operations/README.md)
+exercise serial input revisions and fleets with thousands of trucks.
 
 Every constraint is active only when the request declares it. The
 [constraint contract](research/fleet-coverage-2026-10-21/CONSTRAINT-CONTRACT.md)

@@ -15,6 +15,18 @@ pub enum Policy {
     ProfitFirst,
     TimeFirst,
     CostFirst,
+    Weighted,
+}
+
+/// Relative values: profit/cost per minor currency unit, time per fleet hour,
+/// and service per served priority point. The comparison uses exact integers.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Weights {
+    pub profit: u32,
+    pub cost: u32,
+    pub time: u32,
+    pub service: u32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -55,6 +67,8 @@ pub struct Costs {
 pub struct Terms {
     pub currency: String,
     pub policy: Policy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weights: Option<Weights>,
     pub costs: Costs,
     pub contracts: Vec<Contract>,
 }
@@ -89,6 +103,9 @@ pub struct Evaluation {
     pub served_priority: u64,
     pub served_jobs: usize,
     pub fleet_duration_s: f64,
+    /// Weighted utility multiplied by 3,600,000 (milliseconds per hour).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weighted_score: Option<i128>,
     pub contracts: Vec<ContractValue>,
 }
 
@@ -127,6 +144,17 @@ fn fail(message: impl Into<String>) -> Vec<String> {
 
 impl Terms {
     pub fn validate(&self, p: &Problem) -> Result<(), Vec<String>> {
+        match (self.policy, self.weights) {
+            (Policy::Weighted, Some(w))
+                if w.profit > 0 || w.cost > 0 || w.time > 0 || w.service > 0 => {}
+            (Policy::Weighted, _) => {
+                return Err(fail(
+                    "weighted policy requires at least one positive weight",
+                ));
+            }
+            (_, Some(_)) => return Err(fail("weights require the weighted policy")),
+            (_, None) => {}
+        }
         if self.currency.len() != 3 || !self.currency.bytes().all(|b| b.is_ascii_uppercase()) {
             return Err(fail(
                 "currency must be one explicit three-letter uppercase code",
@@ -268,14 +296,30 @@ pub fn evaluate(
         .iter()
         .try_fold(0u64, |sum, &j| sum.checked_add(p.jobs[j].priority))
         .ok_or_else(|| fail("served priority overflow"))?;
+    let contribution = i128::from(revenue) - i128::from(cost);
+    let weighted_score = terms
+        .weights
+        .map(|w| {
+            // All monetary totals and priority are checked u64 values, weights u32;
+            // the four products and time quantum fit i128 without saturation.
+            let duration_ms = quantum(replay.total_duration_s, 1000.)?;
+            Ok::<_, Vec<String>>(
+                3_600_000
+                    * (i128::from(w.profit) * contribution - i128::from(w.cost) * i128::from(cost)
+                        + i128::from(w.service) * i128::from(served_priority))
+                    - i128::from(w.time) * i128::from(duration_ms),
+            )
+        })
+        .transpose()?;
     Ok(Evaluation {
         currency: terms.currency.clone(),
         projected_revenue_minor: revenue,
         operating_cost_minor: cost,
-        projected_contribution_minor: i128::from(revenue) - i128::from(cost),
+        projected_contribution_minor: contribution,
         served_priority,
         served_jobs: served.len(),
         fleet_duration_s: replay.total_duration_s,
+        weighted_score,
         contracts,
     })
 }
@@ -295,6 +339,12 @@ fn preference(policy: Policy, a: &Evaluation, b: &Evaluation) -> Ordering {
         Policy::ProfitFirst => profit.then(service).then(time),
         Policy::TimeFirst => time.then(profit).then(service),
         Policy::CostFirst => cost.then(profit).then(service),
+        Policy::Weighted => a
+            .weighted_score
+            .cmp(&b.weighted_score)
+            .then(service)
+            .then(profit)
+            .then(time),
     }
 }
 
@@ -498,6 +548,14 @@ pub fn optimize(request: &Request) -> Result<ResultSet, Vec<String>> {
             p.objective.per_duration_s = 1.;
             p.objective.per_fuel_l = 0.;
             p.objective.per_vehicle = 0.;
+        }
+        if let Some(w) = request.terms.weights {
+            let operating = f64::from(w.profit) + f64::from(w.cost);
+            p.objective.per_distance_m *= operating;
+            p.objective.per_duration_s =
+                p.objective.per_duration_s * operating + f64::from(w.time) / 3600.;
+            p.objective.per_fuel_l *= operating;
+            p.objective.per_vehicle *= operating;
         }
         // The business terms price every vehicle alike; per-vehicle rates
         // still price the reported routes (see `restore`).

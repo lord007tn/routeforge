@@ -1,6 +1,7 @@
 # Integrating RouteForge
 
-RouteForge is a standalone routing engine with a JSON boundary. The worker example below shows how a host application can call it.
+RouteForge is a standalone routing engine with a JSON boundary. The worker example below shows how a host application can call it. It is an
+illustration, not a tested integration with any particular system.
 
 ## Request model
 
