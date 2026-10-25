@@ -26,6 +26,13 @@ GOOGLE = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
 MAX_BYTES = 64 * 1024 * 1024
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # A redirected response cannot establish the named provider's identity;
+        # in particular, never forward a Google API-key header to another host.
+        raise ValueError("provider redirects are not accepted")
+
+
 def encoded(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
@@ -73,7 +80,7 @@ def request_plan(registry, preference, departure_ms, max_requests):
 
 def fetch(url, body=None, headers=None):
     req = urllib.request.Request(url, data=None if body is None else encoded(body), headers=headers or {})
-    with urllib.request.urlopen(req, timeout=30) as response:
+    with urllib.request.build_opener(NoRedirect).open(req, timeout=30) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError("provider response exceeds 64 MiB")
@@ -100,6 +107,8 @@ def capture_google(plan, preference, validity_ms, key, get=fetch, clock=lambda: 
                   "X-Goog-Api-Key": key, "X-Goog-FieldMask": ",".join(MASK)})
         if retain is not None:
             retain(len(batches), raw)
+        if clock() > departure:
+            raise ValueError("capture crossed departure instant; raw batch retained")
         total += len(raw)
         if total > MAX_BYTES:
             raise ValueError("aggregate provider responses exceed 64 MiB")

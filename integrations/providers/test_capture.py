@@ -2,6 +2,8 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 
 spec = importlib.util.spec_from_file_location("capture", Path(__file__).with_name("capture.py"))
 capture = importlib.util.module_from_spec(spec)
@@ -69,6 +71,39 @@ class CaptureTests(unittest.TestCase):
             capture.capture_google(plan, "TRAFFIC_AWARE_OPTIMAL", 3000, "test", get,
                                    lambda: 1000, lambda i, raw: retained.append((i, raw)))
         self.assertEqual(retained, [(0, b"[]")])
+
+    def test_final_batch_crossing_departure_rejects_after_retaining_raw_response(self):
+        plan = capture.request_plan(self.registry(1), "TRAFFIC_AWARE_OPTIMAL", 2000, 1)
+        instants = iter([1000, 1000, 2001])
+        retained = []
+        with self.assertRaises(ValueError):
+            capture.capture_google(plan, "TRAFFIC_AWARE_OPTIMAL", 3000, "test",
+                lambda *args: b"[]", lambda: next(instants), lambda i, raw: retained.append(raw))
+        self.assertEqual(retained, [b"[]"])
+
+    def test_http_redirect_does_not_forward_api_key_or_fetch_another_resource(self):
+        seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path)
+                self.send_response(302)
+                self.send_header("Location", "/other-resource")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with self.assertRaises(ValueError):
+                    capture.fetch(f"http://127.0.0.1:{server.server_port}/original", headers={"X-Goog-Api-Key": "test-secret"})
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertEqual(seen, ["/original"])
 
 
 if __name__ == "__main__":
