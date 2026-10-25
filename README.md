@@ -25,6 +25,14 @@ publishes is replayed by an independent verifier that does not trust the search.
 
 ## Results
 
+**Operational scale (0.6.0)**: 51 of 51 three-seed solve/replan outputs cover every
+required job and pass fresh replay. A four-stop limit forces **5,000 occupied
+trucks** for **10,000 pickup/delivery jobs (20,000 stops)**; all three seeds
+finish in 29.997–30.091 s on one pinned CPU, using at most 140.7 MiB RSS.
+Twenty of 51 external process times exceed their nominal search budgets. These
+are synthetic locations and observations, not real-road production capacity.
+[Inputs, method, counts and limits](docs/results/0.6.0/README.md).
+
 **Classic VRPTW and PDPTW**: 184 Solomon, Gehring–Homberger and Li–Lim
 instances, one core, equal budgets (10 s at 100 customers up to 100 s at 1,000),
 every route set rescored by an independent checker

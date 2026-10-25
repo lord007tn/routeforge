@@ -3,6 +3,56 @@
 All notable changes to the RouteForge engine (`engines/routeforge-v3`). Dates are
 UTC. Measured results live in [docs/results](docs/results/).
 
+## 0.6.0 — 2026-10-25
+
+### Operational constraints
+
+- Fix fleet-kernel alternative-place selection under timed road conditions.
+  A closed delivery location could outrank a reachable alternative using
+  free-flow timing and leave onboard required cargo unassigned. Alternatives now
+  use the actual FIFO arrival when the incoming directed leg is time-dependent;
+  every surviving move still receives full physical replay.
+- Add regressions for capacity reduction after a partial delivery, preserved
+  remaining custody, closure/reopening and changed stops, and unavailable drivers.
+  Invalid overload rejects; missing required work remains nondispatchable.
+- Add an [operational requirements ledger](docs/OPERATIONAL-CONSTRAINTS.md)
+  mapping passenger groups, cargo, drivers, multi-truck orders, fuel, live updates
+  and scale to their supported semantics, evidence and remaining limits.
+
+### Business and providers
+
+- Add `weighted` fleet-business priorities for projected contribution, operating
+  cost, time and service. Explicit nonnegative weights use exact integer utility;
+  hard obligations remain binding. Add a runnable order split across two trucks
+  with one fleet-level reward, independently replayed and valued once.
+- Add one-shot Google Routes request generation/acquisition and Open-Meteo
+  weather capture. Preserve raw bytes, hashes and partial batch evidence; reject
+  redirects, oversized captures and responses crossing the departure instant;
+  run the strict saved Google decoder before exposing a normalized snapshot.
+  Google network execution requires separate billing opt-in and remains live
+  unverified. Actual non-commercial weather acquisition/decoding was exercised;
+  weather-to-routing coefficients remain explicit host policy.
+
+### Benchmarks and verification
+
+- Add a reproducible operational benchmark with three seeds, seven serial
+  incident revisions and explicit available/occupied truck counts. All **51/51**
+  measured plans cover all required jobs and pass fresh independent replay.
+- The occupied-fleet case serves **10,000 jobs / 20,000 mandatory stops on 5,000
+  occupied trucks** on each seed: 29.997–30.091 s external wall time on one pinned
+  CPU, up to 140.7 MiB RSS. These are synthetic coordinates and observations.
+  Twenty of 51 process times exceed their nominal search budgets; no hard
+  deadline, real-road production capacity or global optimality is claimed.
+  [Complete measurements and identities](docs/results/0.6.0/README.md).
+- Validation: 381 engine tests in each kernel mode, 14 business tests, 20 saved
+  ingestion tests and 7 provider tests; formatting and release clippy pass.
+- Standardize integration documentation on RouteForge. PR CI retains manual-only Docker image builds (none are introduced).
+
+Dense live-provider ingestion still stops at 1,000 locations. Future capacity
+schedules, arbitrary convoys/transfer networks and automatic physical recovery
+after accidents remain explicit boundaries. Durable authenticated event storage
+and current-revision dispatch publication remain application-host responsibilities.
+
 ## 0.5.0 — 2026-10-24
 
 ### Search
