@@ -235,3 +235,192 @@ fn invalid_rules_are_rejected() {
         );
     }
 }
+
+fn solve_all(p: &Problem) {
+    let solution = solve(p).unwrap();
+    assert!(solution.unassigned.is_empty(), "{:?}", solution.unassigned);
+    verify(p, &solution).unwrap();
+}
+
+#[test]
+fn a_split_break_completes_with_its_second_part() {
+    let mut p =
+        fixture(json!({"max_continuous_driving_s":100.,"break_s":30.,"split_break_s":[10.,20.]}));
+    // Arrive at a at 60 s and wait until 75 s: 15 s, the first part.
+    p.jobs[0].activities[0].places[0].windows[0].start_s = 75.;
+    // The break before a to b only needs its 20 s second part; later ones are whole.
+    assert_eq!(rests(&route(&p)), vec![(1, 20.), (2, 30.), (3, 30.)]);
+    solve_all(&p);
+}
+
+#[test]
+fn a_reduced_daily_rest_is_taken_while_any_is_left() {
+    let p = fixture(
+        json!({"max_continuous_driving_s":1000.,"break_s":30.,"max_daily_driving_s":100.,
+        "daily_rest_s":300.,"reduced_daily_rest_s":200.,"reduced_daily_rests_left":1}),
+    );
+    assert_eq!(rests(&route(&p)), vec![(1, 200.), (2, 300.), (3, 300.)]);
+    solve_all(&p);
+}
+
+#[test]
+fn a_split_daily_rest_completes_with_its_second_part() {
+    let mut p = fixture(
+        json!({"max_continuous_driving_s":1000.,"break_s":30.,"max_daily_driving_s":100.,
+        "daily_rest_s":300.,"split_daily_rest_s":[100.,200.]}),
+    );
+    // Arrive at a at 60 s and wait until 170 s: 110 s, the first part.
+    p.jobs[0].activities[0].places[0].windows[0].start_s = 170.;
+    assert_eq!(rests(&route(&p)), vec![(1, 200.), (2, 300.), (3, 300.)]);
+    solve_all(&p);
+}
+
+#[test]
+fn an_extended_day_postpones_the_daily_rest() {
+    let rules = |left: u32| {
+        json!({"max_continuous_driving_s":1000.,"break_s":30.,"max_daily_driving_s":100.,
+            "extended_daily_driving_s":130.,"daily_rest_s":300.,"daily_extensions_left":left})
+    };
+    // One extension: 120 s of driving on the first day, then daily rests.
+    let p = fixture(rules(1));
+    assert_eq!(rests(&route(&p)), vec![(2, 300.), (3, 300.)]);
+    solve_all(&p);
+    // Without one, every day ends at 100 s.
+    let p = fixture(rules(0));
+    assert_eq!(rests(&route(&p)), vec![(1, 300.), (2, 300.), (3, 300.)]);
+    solve_all(&p);
+}
+
+#[test]
+fn weekly_and_fortnight_caps_bound_the_plan() {
+    // One job takes 150 s of driving, any two 210 s and all three 240 s.
+    for (rest, served) in [
+        (
+            json!({"max_continuous_driving_s":1000.,"break_s":30.,"max_weekly_driving_s":250.}),
+            3,
+        ),
+        (
+            json!({"max_continuous_driving_s":1000.,"break_s":30.,"max_weekly_driving_s":300.,
+            "driven_this_week_s":100.}),
+            1,
+        ),
+        (
+            json!({"max_continuous_driving_s":1000.,"break_s":30.,"max_fortnight_driving_s":420.,
+            "driven_last_week_s":200.}),
+            2,
+        ),
+    ] {
+        let p = fixture(rest);
+        let solution = solve(&p).unwrap();
+        verify(&p, &solution).unwrap();
+        assert_eq!(3 - solution.unassigned.len(), served);
+    }
+}
+
+#[test]
+fn invalid_extended_rules_are_rejected() {
+    let base = |extra: Value| {
+        let mut rest =
+            json!({"max_continuous_driving_s":100.,"break_s":30.,"max_daily_driving_s":200.});
+        for (k, v) in extra.as_object().unwrap() {
+            rest[k] = v.clone();
+        }
+        rest
+    };
+    for extra in [
+        // A second part as long as the whole break, or parts that fall short of it.
+        json!({"split_break_s":[10.,30.]}),
+        json!({"split_break_s":[5.,20.]}),
+        // A split or reduced daily rest without a daily rest, or longer than it.
+        json!({"split_daily_rest_s":[100.,200.]}),
+        json!({"daily_rest_s":300.,"reduced_daily_rest_s":400.}),
+        // An extended day shorter than a normal one.
+        json!({"extended_daily_driving_s":150.}),
+        // More driving already done than the week or the day allows.
+        json!({"max_weekly_driving_s":100.,"driven_this_week_s":150.}),
+        json!({"extended_daily_driving_s":300.,"driven_today_s":250.}),
+    ] {
+        let errors = fixture(base(extra.clone())).validate().unwrap_err();
+        assert!(
+            errors.iter().any(|e| e.contains("rest rules")),
+            "{extra}: {errors:?}"
+        );
+    }
+    // The same day is valid once it is marked as extended.
+    let ok =
+        base(json!({"extended_daily_driving_s":300.,"driven_today_s":250.,"extended_today":true}));
+    fixture(ok).validate().unwrap();
+}
+
+/// A depot, one stop 150 s away and a rest area halfway, under a 100 s
+/// continuous-driving limit: the stop is out of reach without the area.
+fn far_stop(areas: Value) -> Problem {
+    let d = vec![
+        vec![0., 1500., 750.],
+        vec![1500., 0., 750.],
+        vec![750., 750., 0.],
+    ];
+    let t: Vec<Vec<f64>> = d
+        .iter()
+        .map(|r| r.iter().map(|m| m / 10.).collect())
+        .collect();
+    serde_json::from_value(json!({
+        "locations":["depot","far","park"],"resources":["load"],
+        "travel":{"kind":"matrix","distances_m":d,"durations_s":t},
+        "vehicles":[{"id":"v","start":0,"end":0,"shift":{"start_s":0.,"end_s":100000.},"capacity":[10.],
+            "rest":{"max_continuous_driving_s":100.,"break_s":30.}}],
+        "jobs":[{"id":"j","initial_load":[1.],"activities":[{"id":"drop","kind":"delivery","load_change":[-1.],
+            "places":[{"location":1,"service_s":5.,"windows":[{"start_s":0.,"end_s":100000.}]}]}]}],
+        "rest_areas":areas,
+        "config":{"time_limit_ms":1000,"seed":3}
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_rest_area_splits_a_leg_longer_than_the_driving_limit() {
+    let p = far_stop(json!([]));
+    let s = solve(&p).unwrap();
+    verify(&p, &s).unwrap();
+    assert_eq!(s.unassigned.len(), 1);
+    let p = far_stop(json!([{"id":"park","location":2}]));
+    let s = solve(&p).unwrap();
+    verify(&p, &s).unwrap();
+    assert!(s.unassigned.is_empty(), "{:?}", s.unassigned);
+    let at_park: Vec<&Visit> = s
+        .routes
+        .iter()
+        .flat_map(|r| &r.visits)
+        .filter(|v| v.kind == "rest" && v.rest_area_id.as_deref() == Some("park"))
+        .collect();
+    // Out and back each cross the park once, resting there.
+    assert_eq!(at_park.len(), 2);
+    assert!(
+        at_park
+            .iter()
+            .all(|v| v.location == 2 && v.departure_s - v.arrival_s >= 30. - 1e-9)
+    );
+    // A rest claimed at an undeclared area is rejected.
+    let mut forged = s.clone();
+    for v in forged.routes.iter_mut().flat_map(|r| &mut r.visits) {
+        if v.rest_area_id.is_some() {
+            v.rest_area_id = Some("nowhere".into());
+        }
+    }
+    let errors = verify(&p, &forged).unwrap_err();
+    assert!(
+        errors.iter().any(|e| e.contains("invalid rest visit")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn rest_areas_must_be_valid() {
+    for areas in [
+        json!([{"id":"park","location":9}]),
+        json!([{"id":"park","location":2},{"id":"park","location":1}]),
+    ] {
+        let errors = far_stop(areas).validate().unwrap_err();
+        assert!(errors.iter().any(|e| e.contains("rest area")), "{errors:?}");
+    }
+}

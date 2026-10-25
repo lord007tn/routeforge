@@ -134,6 +134,7 @@ fn subproblem(p: &Problem, component: &Component, budget_ms: u64) -> Problem {
         jobs,
         required_job_ids,
         fuel_stations,
+        rest_areas: p.rest_areas.clone(),
         conditions: p.conditions.clone(),
         cargo_policy: p.cargo_policy.clone(),
         driver_policy: p.driver_policy.clone(),

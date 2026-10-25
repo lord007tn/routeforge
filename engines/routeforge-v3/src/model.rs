@@ -81,6 +81,10 @@ pub struct Problem {
     pub required_job_ids: Vec<String>,
     #[serde(default)]
     pub fuel_stations: Vec<FuelStation>,
+    /// Places where drivers may take breaks and daily rests on the way, for
+    /// legs too long to drive under the rest rules otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rest_areas: Vec<RestArea>,
     #[serde(default)]
     pub conditions: Vec<Condition>,
     #[serde(default)]
@@ -195,6 +199,70 @@ pub struct Vehicle {
     /// Declared drivers may override them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<crate::drivers::RestRules>,
+    /// Cost rates of this vehicle; unset fields keep the objective's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub costs: Option<VehicleCosts>,
+    /// Returns to a depot to load more goods (multi-trip routes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reload: Option<Reload>,
+}
+
+/// A truck park or other place to rest en route (see `RestRules`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestArea {
+    pub id: String,
+    pub location: usize,
+}
+
+/// Multi-trip routes. A job's `initial_load` is depot goods, loaded when its
+/// trip starts: at the start of the route for the first trip (if
+/// `depot_loading_allowed`), else at the `reload` visit that opens the trip.
+/// Goods `already_onboard` ride from the start. A reload loads goods only; it
+/// unloads nothing. The planner decides where trips end.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reload {
+    /// Where goods are loaded; the vehicle's start when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<usize>,
+    /// Loading time at each return.
+    #[serde(default)]
+    pub service_s: f64,
+    /// Trips per route, the first included; unlimited when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_trips: Option<usize>,
+}
+
+/// Per-vehicle cost rates. Each field that is set replaces the objective's
+/// rate on this vehicle's route: `fixed` replaces `per_vehicle` and is paid
+/// once when the vehicle serves any work.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VehicleCosts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_distance_m: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_duration_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_fuel_l: Option<f64>,
+}
+
+impl Vehicle {
+    /// The objective rates that price this vehicle's route.
+    pub fn rates(&self, objective: &Objective) -> Objective {
+        let Some(c) = &self.costs else {
+            return objective.clone();
+        };
+        Objective {
+            per_distance_m: c.per_distance_m.unwrap_or(objective.per_distance_m),
+            per_duration_s: c.per_duration_s.unwrap_or(objective.per_duration_s),
+            per_fuel_l: c.per_fuel_l.unwrap_or(objective.per_fuel_l),
+            per_vehicle: c.fixed.unwrap_or(objective.per_vehicle),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -497,6 +565,16 @@ impl Problem {
             || !self.transfers.is_empty()
             || self.jobs.iter().any(|job| job.cargo_exposure.is_some())
             || self.vehicles.iter().any(|vehicle| vehicle.rest.is_some())
+            || self.has_vehicle_costs()
+            || self.has_reloads()
+    }
+    /// Some vehicle may return to a depot to load more goods.
+    pub fn has_reloads(&self) -> bool {
+        self.vehicles.iter().any(|vehicle| vehicle.reload.is_some())
+    }
+    /// Some vehicle prices its route differently from the objective.
+    pub fn has_vehicle_costs(&self) -> bool {
+        self.vehicles.iter().any(|vehicle| vehicle.costs.is_some())
     }
     /// Specialized kernels must explicitly support cargo before relaxing this.
     pub fn has_cargo_constraints(&self) -> bool {
@@ -521,6 +599,12 @@ impl Problem {
         }
         if n == 0 || d == 0 || self.vehicles.is_empty() {
             errors.push("locations, resources and vehicles must be nonempty".into());
+        }
+        let mut areas = HashSet::new();
+        for a in &self.rest_areas {
+            if a.id.trim().is_empty() || !areas.insert(a.id.as_str()) || a.location >= n {
+                errors.push(format!("invalid or duplicate rest area {}", a.id));
+            }
         }
         if self.problem_type.is_dial_a_ride() && self.seat_dimension().is_none() {
             errors.push("dial-a-ride profiles require a seats resource".into());
@@ -626,6 +710,36 @@ impl Problem {
             }
             if v.rest.as_ref().is_some_and(|r| !r.valid()) {
                 errors.push(format!("invalid rest rules {}", v.id));
+            }
+            if v.reload.as_ref().is_some_and(|r| {
+                r.location.is_some_and(|l| l >= n)
+                    || !valid_number(r.service_s)
+                    || r.max_trips == Some(0)
+            }) {
+                errors.push(format!("invalid reload {}", v.id));
+            }
+            if v.reload.is_some()
+                && crate::drivers::assignment(self, v).is_some_and(|a| !a.handovers.is_empty())
+            {
+                errors.push(format!(
+                    "reloads with driver handovers are not supported {}",
+                    v.id
+                ));
+            }
+            if v.reload.is_some() && !crate::solver::kernel_supports(self) {
+                errors.push(format!(
+                    "reloads of {} need jobs the fleet kernel plans: at most four resources, \
+                     64 cargo classes and three pickups and three deliveries per job",
+                    v.id
+                ));
+            }
+            if v.costs.as_ref().is_some_and(|c| {
+                [c.fixed, c.per_distance_m, c.per_duration_s, c.per_fuel_l]
+                    .iter()
+                    .flatten()
+                    .any(|x| !valid_number(*x))
+            }) {
+                errors.push(format!("invalid cost rates {}", v.id));
             }
             if v.no_mixed_passengers && self.seat_dimension().is_none() {
                 errors.push("no_mixed_passengers requires a seats resource".into());
@@ -967,6 +1081,9 @@ pub struct Visit {
     pub job_id: Option<String>,
     pub activity_id: Option<String>,
     pub station_id: Option<String>,
+    /// The rest area of a `rest` visit taken away from the previous stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest_area_id: Option<String>,
     pub place_index: Option<usize>,
     pub arrival_s: f64,
     pub service_start_s: f64,

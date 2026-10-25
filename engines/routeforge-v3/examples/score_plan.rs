@@ -29,6 +29,9 @@ struct Plan {
 struct PlanRoute {
     vehicle_id: String,
     stops: Vec<StopRef>,
+    /// Multi-trip plans: reload before these stop indices.
+    #[serde(default)]
+    reload_before: Vec<usize>,
 }
 
 /// Jobs kept when an infeasible route drops its violating work: walk the jobs
@@ -54,7 +57,7 @@ fn salvage(
             .copied()
             .filter(|s| kept.contains(&s.job))
             .collect();
-        match timed(p, net, timer, v, &seq) {
+        match timed(p, net, timer, v, &seq, &[]) {
             Ok(route) => km = route.distance_m / 1000.,
             Err(_) => {
                 kept.pop();
@@ -71,6 +74,7 @@ fn timed(
     timer: &mut Option<RouteTimer<'_>>,
     v: usize,
     stops: &[StopRef],
+    reload_before: &[usize],
 ) -> Result<Route, String> {
     let failure = match schedule_with_ride_repair(p, net, v, stops, None) {
         Ok(route) => match verify(p, &alone(p, &route)) {
@@ -79,9 +83,27 @@ fn timed(
         },
         Err(f) => f.code.to_string(),
     };
-    if let Some(route) = timer.as_mut().and_then(|t| t.time(v, stops)) {
+    // The plan's own reload points when it has them, else the kernel's split.
+    let kernel = |t: &mut RouteTimer<'_>| {
+        if reload_before.is_empty() {
+            t.time(v, stops)
+        } else {
+            t.time_trips(v, stops, reload_before)
+        }
+    };
+    if let Some(route) = timer.as_mut().and_then(kernel) {
         if verify(p, &alone(p, &route)).is_ok() {
             return Ok(route);
+        }
+    }
+    // The exact scheduler cannot model reloads or rest areas: report the
+    // kernel replay's cause for such routes.
+    if p.vehicles[v].reload.is_some() || !p.rest_areas.is_empty() {
+        if let Some(code) = timer
+            .as_mut()
+            .and_then(|t| t.failure(v, stops, reload_before))
+        {
+            return Err(code.to_string());
         }
     }
     Err(failure)
@@ -146,6 +168,8 @@ fn main() {
     let mut causes: BTreeMap<String, usize> = BTreeMap::new();
     let mut seen = HashSet::new();
     let (mut served, mut feasible_jobs, mut feasible_routes, mut km) = (0, 0, 0, 0.);
+    // Executable routes priced by the problem's objective at each vehicle's rates.
+    let mut cost = 0.;
     let (mut salvaged, mut salvaged_km) = (0, 0.);
     for r in plan.routes.iter().filter(|r| !r.stops.is_empty()) {
         let Some(v) = p.vehicles.iter().position(|x| x.id == r.vehicle_id) else {
@@ -174,9 +198,10 @@ fn main() {
                 p.jobs[*j].id.split('-').next().unwrap_or("")
             ))
         } else {
-            match timed(&p, &net, &mut timer, v, &r.stops) {
+            match timed(&p, &net, &mut timer, v, &r.stops, &r.reload_before) {
                 Ok(route) => {
                     km += route.distance_m / 1000.;
+                    cost += route.objective_cost;
                     None
                 }
                 Err(failure) => Some(failure),
@@ -210,6 +235,7 @@ fn main() {
             "infeasible_routes": routes - feasible_routes,
             "jobs_on_feasible_routes": feasible_jobs,
             "feasible_km": (km * 10.).round() / 10.,
+            "feasible_cost": (cost * 10.).round() / 10.,
             "jobs_after_dropping_violations": salvaged,
             "km_after_dropping_violations": ((km + salvaged_km) * 10.).round() / 10.,
             "failures": causes,

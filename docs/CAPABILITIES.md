@@ -17,18 +17,19 @@ Legend: **✓** native · **◐** partial, or possible with manual modelling (no
 | Several depots, different start and end | ✓ | ✓ | ✓ | ✓ |
 | Alternative locations for one stop | ✓ | ✓ (disjunctions) | ✗ | ✓ (client groups) |
 | Per-vehicle capacities, shifts and route limits | ✓ | ✓ | ✓ | ✓ |
-| Per-vehicle cost rates | ◐ (fleet-wide weights per distance, duration, fuel, vehicle) | ✓ | ✓ | ✓ |
+| Per-vehicle cost rates | ✓ (fixed, distance, duration, fuel) | ✓ | ✓ | ✓ |
 | Skills and vehicle eligibility | ✓ | ✓ | ✓ | ✗ (enterprise edition) |
 | Optional work with priorities or prizes | ✓ (lexicographic priority) | ✓ (penalties) | ✓ (priority) | ✓ (prizes) |
 | Maximum route duration, distance, stops | ✓ | ✓ | ✓ | ◐ (duration, distance) |
-| Reloading during a route (multi-trip) | ✗ | ◐ | ✗ | ✓ |
+| Reloading during a route (multi-trip) | ✓ (greedy trip split; live vehicles load at their next reload) | ◐ | ✗ | ✓ |
 | **Time and travel** | | | | |
 | Time-dependent travel (traffic or weather profiles) | ✓ (FIFO speed integration) | ✗ (static transit callbacks) | ✗ (static matrices, speed factor) | ✗ (static matrices, profiles) |
 | Road closures in time | ✓ | ✗ | ✗ | ✗ |
 | **Drivers** | | | | |
 | Working windows and forbidden periods | ✓ | ✓ (vehicle windows, fixed breaks) | ✓ (vehicle window, breaks) | ◐ (shift window) |
 | Breaks with flexible placement | ◐ (placed by driving limits; no break windows) | ✓ (break intervals) | ✓ (break windows) | ✗ (enterprise edition) |
-| Statutory driving and rest rules (EU 561/2006) | ✓ (continuous and daily driving, breaks, daily rest, carried clocks) | ◐ (maximum time between breaks counts all time, not driving) | ✗ | ✗ (enterprise edition) |
+| Statutory driving and rest rules (EU 561/2006) | ✓ (continuous, daily, weekly and fortnight driving; split and reduced breaks and rests; extended days; carried tachograph state) | ◐ (maximum time between breaks counts all time, not driving) | ✗ | ✗ (enterprise edition) |
+| Rests at declared rest areas on long legs | ✓ | ✗ | ✗ | ✗ |
 | Driver handovers between drivers of one vehicle | ✓ | ✗ | ✗ | ✗ |
 | **Passengers** | | | | |
 | Passenger groups (for example male/female) never mixed onboard | ✓ (per vehicle and per driver) | ◐ (extra dimensions and constraints) | ✗ | ✗ |

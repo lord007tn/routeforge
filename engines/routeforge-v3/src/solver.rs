@@ -142,6 +142,11 @@ struct Search<'a> {
 
 /// Eligible vehicles per job (static compatibility), as the search uses them;
 /// the input `RouteTimer` needs.
+/// Whether the fleet kernel can plan every job of `p` (reloads need it).
+pub(crate) fn kernel_supports(p: &Problem) -> bool {
+    fleet_kernel::supported(p)
+}
+
 pub fn vehicle_eligibility(p: &Problem) -> Vec<Arc<[usize]>> {
     eligibility(p)
 }
@@ -1056,6 +1061,7 @@ impl<'a> Search<'a> {
         coalesce: bool,
     ) -> f64 {
         let v = &self.p.vehicles[vehicle];
+        let o = v.rates(&self.p.objective);
         let mut from = cache.tail;
         let mut distance = 0.;
         let mut duration = 0.;
@@ -1064,9 +1070,7 @@ impl<'a> Search<'a> {
             let fuel = v.fuel.as_ref().map_or(0., |f| {
                 d * f.litres_per_km / 1000. + elapsed * f.idle_litres_per_hour / 3600.
             });
-            d * self.p.objective.per_distance_m
-                + elapsed * self.p.objective.per_duration_s
-                + fuel * self.p.objective.per_fuel_l
+            d * o.per_distance_m + elapsed * o.per_duration_s + fuel * o.per_fuel_l
         };
         let path = if coalesce { &block[1..] } else { block };
         for stop in path {
@@ -1108,11 +1112,11 @@ impl<'a> Search<'a> {
         let fuel = v.fuel.as_ref().map_or(0., |f| {
             distance * f.litres_per_km / 1000. + duration * f.idle_litres_per_hour / 3600.
         });
-        let cost = distance * self.p.objective.per_distance_m
-            + duration * self.p.objective.per_duration_s
-            + fuel * self.p.objective.per_fuel_l
+        let cost = distance * o.per_distance_m
+            + duration * o.per_duration_s
+            + fuel * o.per_fuel_l
             + if old.stops.is_empty() {
-                self.p.objective.per_vehicle
+                o.per_vehicle
             } else {
                 0.
             };
@@ -1237,15 +1241,15 @@ impl<'a> Search<'a> {
         // no duration/fuel price, the priced insertion edge delta is exact.
         // A feasible equal-cost
         // candidate therefore cannot lose to a later, higher-ranked owner.
-        let exact_distance_estimate = self.p.objective.per_duration_s == 0.
-            && self.p.objective.per_fuel_l == 0.
-            && self.p.vehicles.iter().all(|v| v.fuel.is_none())
-            && self
-                .p
-                .driver_policy
-                .assignments
-                .iter()
-                .all(|a| a.handovers.is_empty())
+        let exact_distance_estimate = self.p.vehicles.iter().all(|v| {
+            let o = v.rates(&self.p.objective);
+            o.per_duration_s == 0. && o.per_fuel_l == 0. && v.fuel.is_none()
+        }) && self
+            .p
+            .driver_policy
+            .assignments
+            .iter()
+            .all(|a| a.handovers.is_empty())
             && self
                 .p
                 .jobs
@@ -1743,7 +1747,7 @@ impl<'a> Search<'a> {
                 vehicle: v,
                 rank: near
                     + if route.stops.is_empty() {
-                        self.p.objective.per_vehicle
+                        vehicle.rates(&self.p.objective).per_vehicle
                     } else {
                         0.
                     },

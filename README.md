@@ -3,16 +3,18 @@
 **Vehicle routing for fleets with real-world rules.** RouteForge is a Rust engine
 for rich vehicle routing and live replanning: pickups and deliveries with several
 time windows, passengers and cargo with their own rules, drivers with working
-hours and EU-style driving limits, fuel and refuelling, time-dependent traffic,
-and synchronized transfers between vehicles, all in one model. Every plan it
+hours and EU driving and rest rules, fuel and refuelling, multi-trip reloads,
+per-vehicle prices, time-dependent traffic, and synchronized transfers between
+vehicles, all in one model. Every plan it
 publishes is replayed by an independent verifier that does not trust the search.
 
 ## Why RouteForge
 
 * **One model for the rules dispatchers face.** Male/female passenger groups that
   never mix, ride-time limits, incompatible cargo, refrigeration, cargo age,
-  refuelling, driving and rest rules, driver handovers, alternative stop
-  locations and live state. See the [capability comparison](docs/CAPABILITIES.md).
+  refuelling, EU driving and rest rules with rest areas, multi-trip reloads,
+  per-vehicle prices, driver handovers, alternative stop locations and live
+  state. See the [capability comparison](docs/CAPABILITIES.md).
 * **Plans you can dispatch.** The verifier recomputes every leg, wait, load,
   fuel level, driver clock and custody fact. A plan that breaks a rule is never
   returned; work that cannot be served is reported as unassigned.
@@ -25,41 +27,54 @@ publishes is replayed by an independent verifier that does not trust the search.
 **Classic VRPTW and PDPTW**: 184 Solomon, Gehring–Homberger and Li–Lim
 instances, one core, equal budgets (10 s at 100 customers up to 100 s at 1,000),
 every route set rescored by an independent checker
-([details](docs/results/2026-10-24/classic/summary.md)).
+([details](docs/results/0.5.0/classic/summary.md)).
 
-| Mean gap to best-known | RouteForge | PyVRP | VROOM | OR-Tools |
+| Mean gap to best-known | RouteForge 0.5.0 | PyVRP | VROOM | OR-Tools |
 |---|---|---|---|---|
-| VRPTW, 100–200 customers (68) | 0.29% | **0.18%** | 1.78% | 3.90% |
-| VRPTW, 400–1,000 customers (24) | 2.06% | **0.66%** | 7.13% | 7.49% |
-| PDPTW, 100–200 customers (68) | 0.05% | **0.01%** | 1.10% | 5.08% |
-| PDPTW, 400–1,000 customers (24) | **0.08%** | 0.19% | 2.57% | 16.98% |
-| All 184 | 0.41% | **0.18%** | 2.33% | 6.51% |
+| VRPTW, 100–200 customers (68) | **0.15%** | 0.18% | 1.78% | 3.90% |
+| VRPTW, 400–1,000 customers (24) | 0.81% | **0.66%** | 7.13% | 7.49% |
+| PDPTW, 100–200 customers (68) | 0.09% | **0.01%** | 1.10% | 5.08% |
+| PDPTW, 400–1,000 customers (24) | **0.05%** | 0.19% | 2.57% | 16.98% |
+| All 184 | 0.20% | **0.18%** | 2.33% | 6.51% |
+| Instances at the best-known solution | **135** | 124 | 73 | 39 |
 
-Head to head, RouteForge beats OR-Tools on 144 instances (1 loss) and VROOM on
-106 (6 losses). PyVRP, a state-of-the-art specialist, leads on time-window
-instances; RouteForge leads on large pickup-and-delivery instances.
+Head to head, RouteForge wins 38 instances against PyVRP, a state-of-the-art
+specialist, and loses 23 (123 ties); it beats VROOM on 109 (2 losses) and
+OR-Tools on 145 (no loss). RouteForge 0.4.0 averaged 0.41%. Single runs; one
+bimodal instance (lr202, 4.4% here, 0% on other seeds) accounts for most of the
+PDPTW 100–200 gap.
 
-**Rich fleets**: generated city fleets with every constraint family. The other
-solvers plan with the subset they can express; every plan is then checked under
-the full rules ([details](docs/results/2026-10-24/rich/summary.md)).
+**Rich fleets**: generated fleets with every constraint family. The other solvers
+plan with the subset they can express; every plan is then timed under the full
+rules ([city](docs/results/0.5.0/rich-city/summary.md),
+[regional](docs/results/0.5.0/rich-regional/summary.md)).
 
-| Jobs | RouteForge | OR-Tools | VROOM | PyVRP |
+| Jobs on executable routes | RouteForge | OR-Tools | VROOM | PyVRP |
 |---|---|---|---|---|
-| 250 | **217** of 217 executable | 110 of 247 | 118 of 249 | 74 of 243 |
-| 500 | **433** of 433 | 239 of 494 | 204 of 500 | 163 of 479 |
-| 1,000 | **924** of 924 | 504 of 1,000 | 461 of 996 | 305 of 965 |
-| 2,000 | **1,869** of 1,869 | no solution | 889 of 1,972 | 670 of 1,906 |
+| City, 250 jobs | **216** of 216 planned | 110 of 247 | 118 of 249 | 74 of 243 |
+| City, 500 | **441** of 441 | 239 of 494 | 204 of 500 | 163 of 479 |
+| City, 1,000 | **935** of 935 | 504 of 1,000 | 461 of 996 | 305 of 965 |
+| City, 2,000 | **1,907** of 1,907 | no solution | 889 of 1,972 | 670 of 1,906 |
+| Regional, 250 | **250** of 250 | 185 of 202 | 204 of 204 | **250** of 250 |
+| Regional, 500 | **500** of 500 | 339 of 394 | 409 of 409 | **500** of 500 |
+| Regional, 1,000 | **1,000** of 1,000 | 750 of 750 | 783 of 783 | 975 of 985 |
 
-"x of y": jobs on routes that can run with every rule, of the jobs planned. Even
-after dropping each broken route's violating jobs, RouteForge serves 13–25% more
-jobs than the best of the others.
+"x of y": jobs on routes that can run with every rule, of the jobs planned. The
+city fleets mix cargo, passenger, fuel, driving and traffic rules: even after
+dropping each broken route's violating jobs, RouteForge serves 9–28% more jobs
+than the best of the others. The regional fleets add multi-trip vans,
+per-vehicle prices, EU driving rules and rest areas: RouteForge serves every
+job; without reloads OR-Tools and VROOM fill each van once. PyVRP, which plans
+reloads and prices, serves as many jobs at 250 and 500; under the declared prices
+RouteForge's plans cost 4–10% less, and at 1,000 jobs it serves 25 more.
 
 **Scale** (live requests with road matrices and the full constraint mix, 20 s on
-one core): every job at 5,000 stops, all but one or two at 10,000, 99.3% at 25,000
-([results](docs/results/2026-10-24/)). With 16 workers, spatial partitions
-reached 77% of a 250,000-stop and 47.5% of a 1M-stop synthetic request in 60 s
-(measured before the string-removal kernel). These are partial plans, reported
-as such.
+one core): every job at 5,000 stops, all but two at 10,000, 99.4% at 25,000
+([fleet runs](docs/results/0.5.0/fleet-serial.csv), level with 0.4.0). With 16
+workers, spatial partitions serve 82% of a 250,000-stop, 68% of a 500,000-stop
+and 51% of a 1M-stop synthetic request in 60 s
+([scale runs](docs/results/0.5.0/scale-partitions.csv)). These are partial
+plans, reported as such.
 
 ## Quick start
 
@@ -93,14 +108,15 @@ A successful exit can carry a valid **partial** plan: check `unassigned` and
 |---|---|
 | Jobs | Pickup, delivery and visit activities; multi-stop jobs with precedence graphs; priorities; required jobs |
 | Time | Several windows per stop, service times, shifts, route duration and distance limits, alternative stop locations |
-| Capacity | Any number of load dimensions (kg, seats, pallets, ...), per-job load accounting |
+| Capacity | Any number of load dimensions (kg, seats, pallets, ...), per-job load accounting, multi-trip reloads at a depot |
 | Passengers | Male, female and unspecified groups; per-vehicle and per-driver eligibility; no simultaneous mixing; ride-time limits |
 | Cargo | Incompatible classes, no-mixing vehicles, required equipment, refrigeration ranges, cargo age and onboard-distance limits |
-| Drivers | Working calendars, forbidden periods, buffered handovers, continuous and daily driving limits with breaks and daily rests |
+| Drivers | Working calendars, forbidden periods, buffered handovers; EU 561/2006 driving and rest rules (continuous, daily, weekly and fortnight limits, split and reduced breaks and rests, extended days, tachograph state) with rests at declared rest areas |
 | Fuel | Tank, reserve, distance/load/idle consumption, refuelling stations with windows and pumping rates |
 | Travel | Directed matrices or planar coordinates, time-dependent traffic and weather multipliers, road closures |
 | Live state | Completed history, onboard custody, accepted prefixes, odometers, vehicles between stops, new or redirected stops |
 | Multi-vehicle | Synchronized cargo transfers between vehicles |
+| Cost | Distance, duration, fuel and fixed weights, per vehicle when declared |
 | Business | Service-, profit-, time- or cost-first job selection (`integrations/fleet-business`) |
 
 Every constraint is active only when the request declares it. The
@@ -112,9 +128,11 @@ gives the exact semantics, the evidence and the open gaps.
 Two search paths share one model and one verifier
 ([architecture](docs/ARCHITECTURE.md)):
 
-* the **fleet kernel**: allocation-free route replay with native fuel, places and
-  rest rules, string-removal ruin and recreate with simulated annealing (SISR),
-  ejection repair, and parallel spatial partitions for very large fleets;
+* the **fleet kernel**: allocation-free route replay with native fuel, places,
+  rest rules, rest areas and reloads; string-removal ruin and recreate with
+  simulated annealing (SISR) and a granular local search (relocate, swap,
+  2-opt*, relocation within routes) after every recreate; ejection repair; and
+  parallel spatial partitions for very large fleets;
 * the **scheduler path**: an exact beam scheduler per route under path-cover
   construction, insertion repair and ALNS.
 

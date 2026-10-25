@@ -1,0 +1,11 @@
+{
+  "routeforge": "routeforge 0.5.0",
+  "ortools": "9.15.6755",
+  "pyvrp": "0.14.1",
+  "pyvroom": "1.15.2",
+  "python": "3.14.4",
+  "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "processor": "x86_64",
+  "instances_commit": "7474b068a8effa7f39448b241314b615c9271525",
+  "routeforge_sha256": "7b7e3945c19c500b10703420a0c044de4e0db04736fc367c84eec429a2e226f2"
+}

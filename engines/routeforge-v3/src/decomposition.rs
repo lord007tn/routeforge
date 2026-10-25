@@ -172,6 +172,7 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> Problem {
         transfers: vec![], // Coupled transfers are coordinated before component routing.
         required_job_ids,
         fuel_stations,
+        rest_areas: p.rest_areas.clone(),
         conditions: p.conditions.clone(),
         objective: p.objective.clone(),
         config,

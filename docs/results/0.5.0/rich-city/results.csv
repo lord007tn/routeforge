@@ -1,0 +1,17 @@
+jobs,budget_s,solver,claimed,executable,after_dropping_violations,routes,broken_routes,executable_km,executable_cost,wall_s,failures
+250,30.0,routeforge,216,216,216,17,0,1517.6,1517.6,29.5,{}
+250,30.0,ortools,247,110,192,18,8,285.3,285.3,30.3,"{""cargo_exposure"": 2, ""cargo_mixing"": 1, ""passenger_mixing"": 2, ""time_window_or_fuel"": 3}"
+250,30.0,vroom,249,118,198,19,7,324.6,324.6,8.1,"{""cargo_exposure"": 2, ""passenger_mixing"": 2, ""ride_time"": 1, ""time_window_or_fuel"": 2}"
+250,30.0,pyvrp,243,74,176,18,10,238.0,238.0,30.3,"{""cargo_exposure"": 2, ""cargo_mixing"": 1, ""passenger_mixing"": 2, ""ride_time"": 1, ""time_window_or_fuel"": 4}"
+500,30.0,routeforge,441,441,441,35,0,2870.2,2870.2,29.5,{}
+500,30.0,ortools,494,239,380,33,14,808.4,808.4,30.2,"{""cargo_exposure"": 5, ""cargo_mixing"": 1, ""passenger_mixing"": 4, ""ride_time"": 4}"
+500,30.0,vroom,500,204,362,33,16,393.4,393.4,30.4,"{""cargo_exposure"": 5, ""cargo_mixing"": 3, ""passenger_mixing"": 4, ""ride_time"": 1, ""time_window_or_fuel"": 3}"
+500,30.0,pyvrp,479,163,356,34,18,371.3,371.3,30.8,"{""cargo_exposure"": 3, ""cargo_mixing"": 3, ""passenger_mixing"": 4, ""ride_time"": 4, ""time_window_or_fuel"": 4}"
+1000,50.0,routeforge,935,935,935,70,0,6735.3,6735.3,49.5,{}
+1000,50.0,ortools,1000,504,752,65,26,1321.1,1321.1,50.4,"{""cargo_exposure"": 8, ""cargo_mixing"": 1, ""passenger_mixing"": 9, ""ride_time"": 3, ""time_window_or_fuel"": 5}"
+1000,50.0,vroom,996,461,744,66,29,906.6,906.6,50.5,"{""cargo_exposure"": 6, ""cargo_mixing"": 7, ""passenger_mixing"": 9, ""ride_time"": 5, ""time_window_or_fuel"": 2}"
+1000,50.0,pyvrp,965,305,715,67,40,719.1,719.1,53.1,"{""cargo_exposure"": 9, ""cargo_mixing"": 8, ""passenger_mixing"": 9, ""ride_time"": 5, ""time_window_or_fuel"": 9}"
+2000,100.0,routeforge,1907,1907,1907,143,0,13277.6,13277.6,99.5,{}
+2000,100.0,ortools,0,0,0,0,0,0.0,0.0,101.5,{}
+2000,100.0,vroom,1972,889,1492,126,58,1662.7,1662.7,101.3,"{""cargo_exposure"": 22, ""cargo_mixing"": 7, ""passenger_mixing"": 14, ""ride_time"": 8, ""time_window_or_fuel"": 7}"
+2000,100.0,pyvrp,1906,670,1417,134,76,1181.5,1181.5,113.5,"{""cargo_exposure"": 15, ""cargo_mixing"": 18, ""passenger_mixing"": 18, ""ride_time"": 12, ""time_window_or_fuel"": 13}"

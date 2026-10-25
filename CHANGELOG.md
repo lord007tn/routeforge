@@ -3,6 +3,66 @@
 All notable changes to the RouteForge engine (`engines/routeforge-v3`). Dates are
 UTC. Measured results live in [docs/results](docs/results/).
 
+## 0.5.0 — 2026-10-24
+
+### Search
+
+- **Local search in the fleet kernel.** After every ruin and recreate, the
+  re-inserted jobs try relocate, swap and 2-opt* (tail exchange) next to their
+  40 nearest neighbours by the proximity of Vidal et al., plus relocation within
+  their own route; each move is screened in constant time on the route caches
+  and confirmed by the route replay. SWAP* runs in a final descent over the
+  published plan, and the constructed plan is brought to a local optimum before
+  the annealing. On the 24 Gehring and Homberger VRPTW instances with 400–1,000
+  customers (budget customers/10 s, two seeds) the mean gap fell from 1.70% to
+  0.84%.
+- **Exact screens skip their replay, and a lean replay times plain routes.** On
+  routes without time-dependent travel, fuel, rest rules, driver calendars,
+  place limits or reloads, the insertion screen is exact, so the kernel takes
+  the best screened position without replaying candidates; a replay that a unit
+  test shows bit-identical to the general one times those routes.
+- Related-job rankings are cached per ruin seed instead of scanning every job on
+  every iteration (with the full ranking when unassigned or frozen work crowds
+  the cached neighbours).
+- Insertion opens an empty vehicle that is dear to open (fixed cost above its
+  cost of 10 km and 1,000 s of driving) when no position on a used route takes
+  a job: a fixed cost had ranked such vehicles behind every used route.
+- Classic comparison (184 instances, one core, seed 1): mean gap to the
+  best-known solutions 0.20% (0.4.0: 0.41%; PyVRP 0.18%, VROOM 2.33%,
+  OR-Tools 6.51%), the best-known solution on 135 instances (PyVRP 124), and
+  38 wins, 123 ties and 23 losses against PyVRP. Fleet requests (5k–100k stops,
+  20 s): level with 0.4.0 (20,426 against 20,400 unassigned jobs over 12
+  requests).
+
+### Constraints
+
+- **Per-vehicle cost rates** (`vehicle.costs`: fixed, per metre, per second, per
+  litre) in the kernel, the exact scheduler, the verifier and the business
+  integration's reports.
+- **Multi-trip reloads** (`vehicle.reload`): a vehicle returns to its depot to
+  load the next trip's goods. The kernel splits routes into trips; the verifier
+  replays each trip's load; a live vehicle that cannot load where it is takes
+  depot goods at its next reload.
+- **Rest areas** (`rest_areas`): a leg too long for the driving rules is split at
+  a declared area where the driver rests.
+- **EU 561/2006 extensions** of the driving and rest rules: split breaks and
+  split daily rests, reduced daily rests, extended driving days, weekly and
+  fortnight caps, with the tachograph state carried into plans and replans.
+
+### Benchmarks and fixes
+
+- Rich comparison: a regional scenario (multi-trip vans, per-vehicle prices, EU
+  driving rules, rest areas). RouteForge serves every job at 250–1,000 jobs;
+  PyVRP serves as many at 250 and 500, and RouteForge's plans cost 4–10% less
+  under the declared prices. In
+  the city scenario RouteForge now searches for the whole budget, as the other
+  solvers do (0.4.0 had stopped at the default 2,000 iterations), and serves
+  9–28% more jobs than the best of them even after their broken routes drop
+  their violating jobs.
+- The rich scorer times multi-trip plans at their own reload points and reports
+  the kernel replay's failure cause for routes the exact scheduler cannot model.
+- The fuel test's default-path bound no longer depends on CI machine speed.
+
 ## 0.4.0 — 2026-10-24
 
 ### Search

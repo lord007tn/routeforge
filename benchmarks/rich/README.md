@@ -32,6 +32,24 @@ asks a dispatcher's question: **how much of the plan can actually be driven?**
 
 Budgets are max(30, jobs/20) seconds per solver on one pinned CPU, one seed.
 
+### Regional scenario (0.5.0)
+
+`--scenario regional` exercises the constraint families added in 0.5.0: a 240 km
+region with three depots and nine truck parks declared as rest areas; small vans
+(600 kg, cheap per kilometre) that may return to their depot twice for more goods
+(20 min per reload) and trucks (2.4 t, dearer per kilometre and hour, higher fixed
+cost) that make one trip; depot deliveries of 40–250 kg with all-day or three-hour
+windows; and EU driving rules with split breaks, extended days left for some
+drivers and part of the week's 56 h already driven.
+
+The adapters pass every vehicle's prices (fixed, per kilometre and per hour; arc
+based, so waiting is not priced) to OR-Tools, VROOM and PyVRP, and the reloads to
+PyVRP, the only one of them that models multi-trip routes: a separate reload
+depot at the vehicle's depot whose service duration is the loading time, since
+PyVRP charges a depot's service at the start of every trip from it. None of them models the
+driving rules or rest areas. Plans that choose their own reload points (PyVRP's and
+RouteForge's) are timed at those points.
+
 ## Run
 
 ```sh
@@ -41,16 +59,21 @@ export SCORE_BIN=../../engines/routeforge-v3/target/release/examples/score_plan
 python run.py out 250 500 --seconds 30 --cpu 2
 python run.py out 1000 --seconds 50 --cpu 2
 python report.py out-summary out/results.jsonl
+python run.py out-regional 250 500 --seconds 30 --cpu 2 --scenario regional
 ```
 
 ## Results
 
-[docs/results/2026-10-24/rich](../../docs/results/2026-10-24/rich/summary.md):
-RouteForge's plans are executable on every route at 250–2,000 jobs. The other
+0.5.0: [city](../../docs/results/0.5.0/rich-city/summary.md) and
+[regional](../../docs/results/0.5.0/rich-regional/summary.md) (0.4.0:
+[docs/results/2026-10-24/rich](../../docs/results/2026-10-24/rich/summary.md)).
+RouteForge's plans are executable on every route. In the city fleets the other
 solvers put 95–100% of the jobs on routes, but only 30–50% of those jobs sit on
 routes that can run once cargo, passenger, fuel, rest and traffic rules apply;
-even after dropping the jobs that break them, RouteForge serves 13–25% more
-jobs than the best of them.
+even after dropping the jobs that break them, RouteForge serves 9–28% more jobs
+than the best of them. In the regional fleets RouteForge serves every job at
+250–1,000 jobs; PyVRP serves as many at 250 and 500 jobs, and RouteForge's plans
+cost 4–10% less under the declared prices.
 
 ## Fairness notes
 

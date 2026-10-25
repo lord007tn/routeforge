@@ -157,6 +157,31 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
             .copied()
             .filter(|&job| p.jobs[job].cargo.is_some())
             .collect();
+        // Multi-trip routes: reload visits open trips; a job's depot goods are
+        // loaded when the trip of its first activity starts.
+        let mut stop_trip = Vec::with_capacity(route.stops.len());
+        let mut trips = 0usize;
+        for visit in &route.visits {
+            match visit.kind.as_str() {
+                "reload" => trips += 1,
+                "activity" => stop_trip.push(trips),
+                _ => {}
+            }
+        }
+        let first_trip = |j: usize| {
+            route
+                .stops
+                .iter()
+                .zip(&stop_trip)
+                .find(|(r, _)| r.job == j)
+                .map_or(0, |(_, t)| *t)
+        };
+        let loaded_later = |j: usize| {
+            v.reload.is_some()
+                && !p.jobs[j].already_onboard
+                && first_trip(j) > 0
+                && (0..p.resources.len()).any(|d| p.jobs[j].initial(d) > EPS)
+        };
         for &j in &jobs {
             let job = &p.jobs[j];
             push(
@@ -168,7 +193,8 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                 &mut errors,
                 (v.depot_loading_allowed
                     || job.already_onboard
-                    || (0..dims).all(|d| job.initial(d) <= EPS))
+                    || (0..dims).all(|d| job.initial(d) <= EPS)
+                    || loaded_later(j))
                     && job
                         .cargo_exposure
                         .as_ref()
@@ -207,6 +233,19 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                 );
             }
             let x: Vec<_> = (0..dims).map(|d| job.initial(d)).collect();
+            if loaded_later(j) {
+                // Loaded at a reload; only plain goods may wait for one.
+                push(
+                    &mut errors,
+                    job.cargo.is_none() && job.cargo_exposure.is_none() && group(p, job).is_none(),
+                    format!(
+                        "goods of {} with a cargo class, lifetime or passenger group load at the start",
+                        job.id
+                    ),
+                );
+                own.insert(j, vec![0.; dims]);
+                continue;
+            }
             for d in 0..dims {
                 load[d] += x[d];
             }
@@ -215,6 +254,7 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
             }
             own.insert(j, x);
         }
+        let mut reloads = 0usize;
         check_load(p, v, &load, &groups, &own, &cargo_jobs, &mut errors);
         let initial = &route.visits[0];
         let drivers = crate::drivers::DriverContext::new(p, v);
@@ -536,6 +576,48 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                         errors.push("refuel without a known compatible fuel model/station".into());
                     }
                 }
+                "reload" => {
+                    if let Some(r) = &v.reload {
+                        next_departure = service_start + r.service_s;
+                        reloads += 1;
+                        if drivers.id(driver_index).is_some() {
+                            push(
+                                &mut errors,
+                                drivers.available(driver_index, service_start, next_departure),
+                                "reload work crosses driver unavailability",
+                            );
+                        }
+                        push(
+                            &mut errors,
+                            visit.location == r.location.unwrap_or(v.start)
+                                && r.max_trips.is_none_or(|m| reloads < m)
+                                && visit.job_id.is_none()
+                                && visit.activity_id.is_none()
+                                && visit.station_id.is_none()
+                                && visit.place_index.is_none()
+                                && same(visit.fuel_added_l, 0.),
+                            "invalid reload visit or trip limit",
+                        );
+                        if let Some(f) = &v.fuel {
+                            let burn =
+                                (next_departure - leg.arrival_s) * f.idle_litres_per_hour / 3600.;
+                            used += burn;
+                            fuel = fuel.map(|x| x - burn);
+                        }
+                        for &j in &jobs {
+                            if loaded_later(j) && first_trip(j) == reloads {
+                                let x: Vec<_> = (0..dims).map(|d| p.jobs[j].initial(d)).collect();
+                                for d in 0..dims {
+                                    load[d] += x[d];
+                                }
+                                own.insert(j, x);
+                            }
+                        }
+                        check_load(p, v, &load, &groups, &own, &cargo_jobs, &mut errors);
+                    } else {
+                        errors.push("reload without a reload model".into());
+                    }
+                }
                 "driver_wait" => {
                     next_departure = visit.departure_s;
                     push(
@@ -561,13 +643,21 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                     }
                 }
                 "rest" => {
-                    // A break or daily rest with the engine off: no fuel burn.
+                    // A break or daily rest with the engine off: no fuel burn;
+                    // where the previous visit ended, or at a declared area.
                     next_departure = visit.departure_s;
                     let rules = drivers.rest(driver_index);
+                    let place = match &visit.rest_area_id {
+                        None => visit.location == prev.location,
+                        Some(id) => p
+                            .rest_areas
+                            .iter()
+                            .any(|a| &a.id == id && a.location == visit.location),
+                    };
                     push(
                         &mut errors,
                         rules.is_some()
-                            && visit.location == prev.location
+                            && place
                             && same(service_start, leg.arrival_s)
                             && next_departure + EPS >= service_start
                             && visit.job_id.is_none()
@@ -701,10 +791,11 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
             "passenger pickup without a completed delivery",
         );
         let duration = replay_departure - start_departure;
-        let cost = distance * p.objective.per_distance_m
-            + duration * p.objective.per_duration_s
-            + used * p.objective.per_fuel_l
-            + p.objective.per_vehicle;
+        let o = v.rates(&p.objective);
+        let cost = distance * o.per_distance_m
+            + duration * o.per_duration_s
+            + used * o.per_fuel_l
+            + o.per_vehicle;
         push(
             &mut errors,
             v.max_stops.is_none_or(|m| activity_index <= m)

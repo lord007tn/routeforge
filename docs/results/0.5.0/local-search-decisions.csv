@@ -1,0 +1,337 @@
+round,arm,description,instance,seed,gap_pct,iterations,local_search_moves
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_4_1,1,1.606,1343218,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_4_1,1,1.022,703999,0
+1,pn,"exact screens, related cache, lean replay; no local search",C1_4_1,1,0.0,1139338,0
+1,pn,"exact screens, related cache, lean replay; no local search",C2_4_1,1,0.227,740423,0
+1,pn,"exact screens, related cache, lean replay; no local search",R1_4_1,1,0.742,1087801,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_4_1,1,1.424,696837,0
+1,ls,+ local search,C2_4_1,1,0.463,486809,279097
+1,ls,+ local search,RC1_4_1,1,1.335,626510,969641
+1,ls,+ local search,RC2_4_1,1,0.501,465653,262767
+1,ls,+ local search,C1_4_1,1,0.0,635434,413193
+1,ls,+ local search,R1_4_1,1,0.328,537612,766605
+1,ls,+ local search,R2_4_1,1,0.971,445037,315623
+1,ls2,"+ local search, granular route screen",RC1_4_1,1,1.332,647051,1176676
+1,ls2,"+ local search, granular route screen",C2_4_1,1,0.0,450899,347377
+1,ls2,"+ local search, granular route screen",C1_4_1,1,0.0,683174,633639
+1,ls2,"+ local search, granular route screen",RC2_4_1,1,0.973,449164,399020
+1,ls2,"+ local search, granular route screen",R1_4_1,1,0.709,521871,1136283
+1,ls2,"+ local search, granular route screen",R2_4_1,1,0.985,386819,489227
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_4_1,2,1.744,1341681,0
+1,pn,"exact screens, related cache, lean replay; no local search",C2_4_1,2,0.149,756794,0
+1,pn,"exact screens, related cache, lean replay; no local search",C1_4_1,2,0.0,1180464,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_4_1,2,2.778,705475,0
+1,pn,"exact screens, related cache, lean replay; no local search",R1_4_1,2,0.681,1082392,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_4_1,2,2.544,710085,0
+1,ls,+ local search,C2_4_1,2,0.0,458382,254661
+1,ls,+ local search,C1_4_1,2,0.0,583146,377209
+1,ls,+ local search,RC1_4_1,2,1.707,569876,887512
+1,ls,+ local search,RC2_4_1,2,0.283,429097,248380
+1,ls,+ local search,R1_4_1,2,0.781,504813,699847
+1,ls,+ local search,R2_4_1,2,0.788,406538,303472
+1,ls2,"+ local search, granular route screen",C1_4_1,2,0.0,833378,768842
+1,ls2,"+ local search, granular route screen",C2_4_1,2,0.0,545917,416953
+1,ls2,"+ local search, granular route screen",RC1_4_1,2,1.448,746856,1427635
+1,ls2,"+ local search, granular route screen",RC2_4_1,2,0.924,535617,461678
+1,ls2,"+ local search, granular route screen",R1_4_1,2,0.652,641170,1362623
+1,ls2,"+ local search, granular route screen",R2_4_1,2,1.847,479705,559141
+1,pn,"exact screens, related cache, lean replay; no local search",C2_6_1,1,0.657,654862,0
+1,pn,"exact screens, related cache, lean replay; no local search",C1_6_1,1,0.0,939053,0
+1,pn,"exact screens, related cache, lean replay; no local search",R1_6_1,1,2.541,1010900,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_6_1,1,2.093,611345,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_6_1,1,2.108,1263238,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_6_1,1,2.178,588868,0
+1,ls,+ local search,R1_6_1,1,1.004,500223,748145
+1,ls,+ local search,C2_6_1,1,0.026,450815,231537
+1,ls,+ local search,C1_6_1,1,0.0,543970,393231
+1,ls,+ local search,R2_6_1,1,1.001,402035,240850
+1,ls,+ local search,RC1_6_1,1,1.726,644027,895339
+1,ls,+ local search,RC2_6_1,1,0.657,399555,198631
+1,ls2,"+ local search, granular route screen",C1_6_1,1,0.009,942865,855857
+1,ls2,"+ local search, granular route screen",R1_6_1,1,0.729,696374,1600365
+1,ls2,"+ local search, granular route screen",C2_6_1,1,0.0,628040,400857
+1,ls2,"+ local search, granular route screen",R2_6_1,1,2.207,487628,601303
+1,ls2,"+ local search, granular route screen",RC1_6_1,1,2.061,820738,1731430
+1,ls2,"+ local search, granular route screen",RC2_6_1,1,1.727,504797,550886
+1,pn,"exact screens, related cache, lean replay; no local search",C2_6_1,2,0.622,676846,0
+1,pn,"exact screens, related cache, lean replay; no local search",C1_6_1,2,0.0,985620,0
+1,pn,"exact screens, related cache, lean replay; no local search",R1_6_1,2,2.578,1049456,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_6_1,2,2.454,626573,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_6_1,2,2.575,1311619,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_6_1,2,2.007,607298,0
+1,ls,+ local search,C2_6_1,2,0.504,455447,233012
+1,ls,+ local search,C1_6_1,2,0.0,552838,398856
+1,ls,+ local search,R1_6_1,2,1.072,495170,749354
+1,ls,+ local search,R2_6_1,2,1.558,406794,232428
+1,ls,+ local search,RC1_6_1,2,1.548,596733,867443
+1,ls,+ local search,RC2_6_1,2,0.898,407665,206234
+1,ls2,"+ local search, granular route screen",C1_6_1,2,0.009,800008,725483
+1,ls2,"+ local search, granular route screen",R1_6_1,2,1.098,615366,1436976
+1,ls2,"+ local search, granular route screen",C2_6_1,2,0.0,543252,344058
+1,ls2,"+ local search, granular route screen",R2_6_1,2,3.416,436756,511643
+1,ls2,"+ local search, granular route screen",RC1_6_1,2,1.304,710791,1392234
+1,ls2,"+ local search, granular route screen",RC2_6_1,2,1.042,445278,508135
+1,pn,"exact screens, related cache, lean replay; no local search",C1_8_1,1,0.0,786529,0
+1,pn,"exact screens, related cache, lean replay; no local search",R1_8_1,1,2.808,992328,0
+1,pn,"exact screens, related cache, lean replay; no local search",C2_8_1,1,0.702,692006,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_8_1,1,3.286,604763,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_8_1,1,2.309,1547157,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_8_1,1,1.411,622608,0
+1,ls,+ local search,C1_8_1,1,0.0,516112,375121
+1,ls,+ local search,R1_8_1,1,1.119,518815,798506
+1,ls,+ local search,C2_8_1,1,0.015,485217,220061
+1,ls,+ local search,R2_8_1,1,1.042,422411,244427
+1,ls,+ local search,RC1_8_1,1,1.743,612047,934307
+1,ls,+ local search,RC2_8_1,1,0.468,430382,209883
+1,ls2,"+ local search, granular route screen",R1_8_1,1,1.754,733267,1806735
+1,ls2,"+ local search, granular route screen",C1_8_1,1,0.005,1029940,842349
+1,ls2,"+ local search, granular route screen",C2_8_1,1,0.0,694380,375947
+1,ls2,"+ local search, granular route screen",R2_8_1,1,2.014,500576,640699
+1,ls2,"+ local search, granular route screen",RC1_8_1,1,2.524,873631,1928257
+1,ls2,"+ local search, granular route screen",RC2_8_1,1,0.793,543090,606097
+1,pn,"exact screens, related cache, lean replay; no local search",R1_8_1,2,2.187,1008690,0
+1,pn,"exact screens, related cache, lean replay; no local search",C1_8_1,2,0.0,805449,0
+1,pn,"exact screens, related cache, lean replay; no local search",C2_8_1,2,0.028,696970,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_8_1,2,3.054,626313,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_8_1,2,2.694,1285826,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_8_1,2,1.943,615524,0
+1,ls,+ local search,C1_8_1,2,0.0,443694,320926
+1,ls,+ local search,R1_8_1,2,1.216,450063,679609
+1,ls,+ local search,C2_8_1,2,0.015,424163,194195
+1,ls,+ local search,R2_8_1,2,2.199,370508,204845
+1,ls,+ local search,RC1_8_1,2,1.681,537323,789496
+1,ls,+ local search,RC2_8_1,2,0.96,360926,175879
+1,ls2,"+ local search, granular route screen",C1_8_1,2,0.008,901706,735467
+1,ls2,"+ local search, granular route screen",R1_8_1,2,1.399,664916,1610386
+1,ls2,"+ local search, granular route screen",C2_8_1,2,0.015,633148,350527
+1,ls2,"+ local search, granular route screen",R2_8_1,2,2.923,457011,560843
+1,ls2,"+ local search, granular route screen",RC1_8_1,2,1.656,784440,1611684
+1,ls2,"+ local search, granular route screen",RC2_8_1,2,0.767,484686,507215
+1,pn,"exact screens, related cache, lean replay; no local search",C1_10_1,1,0.0,725561,0
+1,pn,"exact screens, related cache, lean replay; no local search",C2_10_1,1,1.454,640099,0
+1,pn,"exact screens, related cache, lean replay; no local search",R1_10_1,1,3.953,1131388,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_10_1,1,3.42,611733,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_10_1,1,2.609,1654878,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_10_1,1,2.957,595156,0
+1,ls,+ local search,C1_10_1,1,0.0,531457,383090
+1,ls,+ local search,C2_10_1,1,0.0,494856,265294
+1,ls,+ local search,R1_10_1,1,1.379,652837,940636
+1,ls,+ local search,R2_10_1,1,1.759,443056,286658
+1,ls,+ local search,RC1_10_1,1,2.733,738560,1234689
+1,ls,+ local search,RC2_10_1,1,1.125,460585,225485
+1,ls2,"+ local search, granular route screen",C2_10_1,1,0.0,823793,440193
+1,ls2,"+ local search, granular route screen",C1_10_1,1,0.0,1192928,939768
+1,ls2,"+ local search, granular route screen",R1_10_1,1,2.878,887688,2173433
+1,ls2,"+ local search, granular route screen",R2_10_1,1,2.173,559313,784471
+1,ls2,"+ local search, granular route screen",RC1_10_1,1,2.447,1020144,2489539
+1,ls2,"+ local search, granular route screen",RC2_10_1,1,1.172,597239,726962
+1,pn,"exact screens, related cache, lean replay; no local search",C1_10_1,2,0.0,773348,0
+1,pn,"exact screens, related cache, lean replay; no local search",C2_10_1,2,1.43,679268,0
+1,pn,"exact screens, related cache, lean replay; no local search",R1_10_1,2,3.559,1215293,0
+1,pn,"exact screens, related cache, lean replay; no local search",R2_10_1,2,4.287,637043,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC1_10_1,2,2.551,1773079,0
+1,pn,"exact screens, related cache, lean replay; no local search",RC2_10_1,2,2.365,635251,0
+1,ls,+ local search,C1_10_1,2,0.0,520619,374128
+1,ls,+ local search,C2_10_1,2,0.818,480914,237962
+1,ls,+ local search,R1_10_1,2,1.423,653293,913616
+1,ls,+ local search,R2_10_1,2,1.267,431977,279953
+1,ls,+ local search,RC1_10_1,2,2.22,731110,1154691
+1,ls,+ local search,RC2_10_1,2,1.067,447880,224145
+1,ls2,"+ local search, granular route screen",C1_10_1,2,0.003,1074069,845145
+1,ls2,"+ local search, granular route screen",C2_10_1,2,0.0,750562,403976
+1,ls2,"+ local search, granular route screen",R1_10_1,2,2.549,792958,1921395
+1,ls2,"+ local search, granular route screen",R2_10_1,2,1.903,513097,720429
+1,ls2,"+ local search, granular route screen",RC1_10_1,2,2.767,906845,2159427
+1,ls2,"+ local search, granular route screen",RC2_10_1,2,1.775,558864,660413
+2,lsw,"+ local search, relocation within routes uncapped",C2_4_1,1,0.0,446883,261834
+2,lsw,"+ local search, relocation within routes uncapped",RC2_4_1,1,0.277,394858,421758
+2,lsw,"+ local search, relocation within routes uncapped",R2_4_1,1,0.481,397049,393120
+2,lsw,"+ local search, relocation within routes uncapped",C1_4_1,1,0.0,576883,376025
+2,lsw,"+ local search, relocation within routes uncapped",R1_4_1,1,0.973,491461,726564
+2,lsw,"+ local search, relocation within routes uncapped",RC1_4_1,1,1.282,559055,985090
+2,lsw,"+ local search, relocation within routes uncapped",R1_4_1,2,0.543,527994,750775
+2,lsw,"+ local search, relocation within routes uncapped",C2_4_1,2,0.0,469045,270397
+2,lsw,"+ local search, relocation within routes uncapped",C1_4_1,2,0.0,618467,400640
+2,lsw,"+ local search, relocation within routes uncapped",R2_4_1,2,0.927,415851,420451
+2,lsw,"+ local search, relocation within routes uncapped",RC2_4_1,2,0.346,412937,428886
+2,lsw,"+ local search, relocation within routes uncapped",RC1_4_1,2,1.331,583620,1041773
+2,lsw,"+ local search, relocation within routes uncapped",R1_6_1,1,0.941,458626,666199
+2,lsw,"+ local search, relocation within routes uncapped",C2_6_1,1,0.409,405068,206307
+2,lsw,"+ local search, relocation within routes uncapped",R2_6_1,1,1.459,358616,310059
+2,lsw,"+ local search, relocation within routes uncapped",RC1_6_1,1,1.51,532787,947248
+2,lsw,"+ local search, relocation within routes uncapped",C1_6_1,1,0.0,497222,360095
+2,lsw,"+ local search, relocation within routes uncapped",RC2_6_1,1,1.034,366003,332956
+2,lsw,"+ local search, relocation within routes uncapped",R2_6_1,2,1.666,260738,216829
+2,lsw,"+ local search, relocation within routes uncapped",C2_6_1,2,0.365,296699,150102
+2,lsw,"+ local search, relocation within routes uncapped",RC1_6_1,2,1.654,403070,727436
+2,lsw,"+ local search, relocation within routes uncapped",C1_6_1,2,0.0,355110,257212
+2,lsw,"+ local search, relocation within routes uncapped",R1_6_1,2,1.39,336677,487439
+2,lsw,"+ local search, relocation within routes uncapped",RC2_6_1,2,0.837,277561,267476
+2,lsw,"+ local search, relocation within routes uncapped",C1_8_1,1,0.0,279415,201964
+2,lsw,"+ local search, relocation within routes uncapped",R2_8_1,1,1.602,224772,173401
+2,lsw,"+ local search, relocation within routes uncapped",C2_8_1,1,0.022,256172,124008
+2,lsw,"+ local search, relocation within routes uncapped",RC1_8_1,1,2.354,308705,580357
+2,lsw,"+ local search, relocation within routes uncapped",R1_8_1,1,1.036,313506,492718
+2,lsw,"+ local search, relocation within routes uncapped",RC2_8_1,1,0.601,247299,219788
+2,lsw,"+ local search, relocation within routes uncapped",R2_8_1,2,2.207,191588,146943
+2,lsw,"+ local search, relocation within routes uncapped",C1_8_1,2,0.0,235562,169400
+2,lsw,"+ local search, relocation within routes uncapped",RC1_8_1,2,2.474,266446,504733
+2,lsw,"+ local search, relocation within routes uncapped",RC2_8_1,2,1.636,205446,188564
+2,lsw,"+ local search, relocation within routes uncapped",C2_8_1,2,0.015,215175,103219
+2,lsw,"+ local search, relocation within routes uncapped",R1_8_1,2,1.253,255581,394546
+2,lsw,"+ local search, relocation within routes uncapped",C2_10_1,1,0.0,231221,130921
+2,lsw,"+ local search, relocation within routes uncapped",C1_10_1,1,0.0,256454,184682
+2,lsw,"+ local search, relocation within routes uncapped",R1_10_1,1,1.969,304763,423422
+2,lsw,"+ local search, relocation within routes uncapped",R2_10_1,1,1.584,229395,191943
+2,lsw,"+ local search, relocation within routes uncapped",RC1_10_1,1,2.777,321224,625296
+2,lsw,"+ local search, relocation within routes uncapped",RC2_10_1,1,1.277,229291,206229
+2,lsw,"+ local search, relocation within routes uncapped",C1_10_1,2,0.0,288643,207857
+2,lsw,"+ local search, relocation within routes uncapped",C2_10_1,2,2.001,258844,146315
+2,lsw,"+ local search, relocation within routes uncapped",R1_10_1,2,1.841,329742,473260
+2,lsw,"+ local search, relocation within routes uncapped",RC1_10_1,2,2.69,357585,678464
+2,lsw,"+ local search, relocation within routes uncapped",R2_10_1,2,2.127,250423,209888
+2,lsw,"+ local search, relocation within routes uncapped",RC2_10_1,2,1.273,252125,220608
+3,ctl,"local search, control (second round)",R2_4_1,1,1.045,267732,189256
+3,ctl,"local search, control (second round)",RC2_4_1,1,0.143,295236,178064
+3,ctl,"local search, control (second round)",RC1_4_1,1,1.781,406801,624968
+3,ctl,"local search, control (second round)",C2_4_1,1,0.0,305185,170176
+3,ctl,"local search, control (second round)",R1_4_1,1,0.322,316386,460125
+3,ctl,"local search, control (second round)",C1_4_1,1,0.0,365276,238514
+3,w8,+ relocation within routes capped at 8 nodes,C2_4_1,1,0.0,313571,183761
+3,w8,+ relocation within routes capped at 8 nodes,R2_4_1,1,0.577,273947,277659
+3,w8,+ relocation within routes capped at 8 nodes,RC2_4_1,1,0.194,290245,319686
+3,w8,+ relocation within routes capped at 8 nodes,C1_4_1,1,0.0,389336,254053
+3,w8,+ relocation within routes capped at 8 nodes,R1_4_1,1,0.58,339593,480794
+3,w8,+ relocation within routes capped at 8 nodes,RC1_4_1,1,1.339,398519,703512
+3,s3,+ SWAP* over 3 neighbours,C2_4_1,1,0.0,370654,209631
+3,s3,+ SWAP* over 3 neighbours,RC1_4_1,1,1.509,493621,749542
+3,s3,+ SWAP* over 3 neighbours,RC2_4_1,1,0.182,346605,201832
+3,s3,+ SWAP* over 3 neighbours,R2_4_1,1,0.822,320957,234748
+3,s3,+ SWAP* over 3 neighbours,R1_4_1,1,0.317,414111,573983
+3,s3,+ SWAP* over 3 neighbours,C1_4_1,1,0.0,472567,308329
+3,ctl,"local search, control (second round)",C1_4_1,2,0.0,333784,216224
+3,ctl,"local search, control (second round)",R1_4_1,2,0.827,292566,424502
+3,ctl,"local search, control (second round)",RC1_4_1,2,1.522,363892,563422
+3,ctl,"local search, control (second round)",RC2_4_1,2,0.93,273610,162920
+3,ctl,"local search, control (second round)",C2_4_1,2,0.0,276806,156463
+3,ctl,"local search, control (second round)",R2_4_1,2,0.785,242505,176600
+3,w8,+ relocation within routes capped at 8 nodes,RC1_4_1,2,1.211,419865,731278
+3,w8,+ relocation within routes capped at 8 nodes,C1_4_1,2,0.0,415846,269141
+3,w8,+ relocation within routes capped at 8 nodes,R1_4_1,2,0.86,358025,520973
+3,w8,+ relocation within routes capped at 8 nodes,R2_4_1,2,0.277,291284,290941
+3,w8,+ relocation within routes capped at 8 nodes,RC2_4_1,2,0.384,298700,330867
+3,w8,+ relocation within routes capped at 8 nodes,C2_4_1,2,0.0,328346,191294
+3,s3,+ SWAP* over 3 neighbours,R2_4_1,2,1.386,329769,231700
+3,s3,+ SWAP* over 3 neighbours,RC2_4_1,2,0.553,351299,217218
+3,s3,+ SWAP* over 3 neighbours,RC1_4_1,2,1.747,498248,760537
+3,s3,+ SWAP* over 3 neighbours,R1_4_1,2,0.83,401282,598634
+3,s3,+ SWAP* over 3 neighbours,C1_4_1,2,0.0,480450,310930
+3,s3,+ SWAP* over 3 neighbours,C2_4_1,2,0.0,379055,211270
+3,ctl,"local search, control (second round)",R1_6_1,1,1.083,437831,628666
+3,ctl,"local search, control (second round)",C2_6_1,1,0.026,394178,199589
+3,ctl,"local search, control (second round)",C1_6_1,1,0.0,465646,337227
+3,ctl,"local search, control (second round)",RC1_6_1,1,1.429,545227,793546
+3,ctl,"local search, control (second round)",R2_6_1,1,1.507,342605,211414
+3,ctl,"local search, control (second round)",RC2_6_1,1,0.804,351149,183147
+3,w8,+ relocation within routes capped at 8 nodes,C1_6_1,1,0.0,376337,273315
+3,w8,+ relocation within routes capped at 8 nodes,C2_6_1,1,0.409,326145,173061
+3,w8,+ relocation within routes capped at 8 nodes,R1_6_1,1,1.011,362900,536809
+3,w8,+ relocation within routes capped at 8 nodes,R2_6_1,1,1.725,277968,235802
+3,w8,+ relocation within routes capped at 8 nodes,RC1_6_1,1,1.869,420912,724039
+3,w8,+ relocation within routes capped at 8 nodes,RC2_6_1,1,0.934,280774,254285
+3,s3,+ SWAP* over 3 neighbours,C1_6_1,1,0.0,468303,339919
+3,s3,+ SWAP* over 3 neighbours,C2_6_1,1,0.026,387418,197508
+3,s3,+ SWAP* over 3 neighbours,R1_6_1,1,1.126,442032,621329
+3,s3,+ SWAP* over 3 neighbours,RC1_6_1,1,1.847,505852,760350
+3,s3,+ SWAP* over 3 neighbours,R2_6_1,1,2.171,324375,197456
+3,s3,+ SWAP* over 3 neighbours,RC2_6_1,1,0.585,336573,170829
+3,ctl,"local search, control (second round)",C1_6_1,2,0.0,502222,363347
+3,ctl,"local search, control (second round)",C2_6_1,2,0.504,422172,214459
+3,ctl,"local search, control (second round)",R1_6_1,2,0.922,473130,689042
+3,ctl,"local search, control (second round)",RC1_6_1,2,1.859,546704,803552
+3,ctl,"local search, control (second round)",R2_6_1,2,1.904,368142,213852
+3,ctl,"local search, control (second round)",RC2_6_1,2,0.38,373454,185981
+3,w8,+ relocation within routes capped at 8 nodes,C2_6_1,2,0.365,361968,197146
+3,w8,+ relocation within routes capped at 8 nodes,C1_6_1,2,0.0,429632,311315
+3,w8,+ relocation within routes capped at 8 nodes,RC1_6_1,2,1.773,491614,857491
+3,w8,+ relocation within routes capped at 8 nodes,R1_6_1,2,0.482,423797,596033
+3,w8,+ relocation within routes capped at 8 nodes,R2_6_1,2,1.69,314076,276690
+3,w8,+ relocation within routes capped at 8 nodes,RC2_6_1,2,1.195,314725,295614
+3,s3,+ SWAP* over 3 neighbours,C2_6_1,2,0.0,418034,228779
+3,s3,+ SWAP* over 3 neighbours,C1_6_1,2,0.0,508510,369659
+3,s3,+ SWAP* over 3 neighbours,RC1_6_1,2,1.409,543674,794943
+3,s3,+ SWAP* over 3 neighbours,R1_6_1,2,0.981,470445,673438
+3,s3,+ SWAP* over 3 neighbours,R2_6_1,2,1.097,354639,214207
+3,s3,+ SWAP* over 3 neighbours,RC2_6_1,2,0.572,360800,192358
+3,ctl,"local search, control (second round)",C1_8_1,1,0.0,441114,319822
+3,ctl,"local search, control (second round)",C2_8_1,1,0.015,404035,185512
+3,ctl,"local search, control (second round)",R1_8_1,1,1.509,454398,660475
+3,ctl,"local search, control (second round)",R2_8_1,1,1.865,371940,221727
+3,ctl,"local search, control (second round)",RC1_8_1,1,1.393,544275,815697
+3,ctl,"local search, control (second round)",RC2_8_1,1,0.671,367961,189168
+3,w8,+ relocation within routes capped at 8 nodes,C1_8_1,1,0.0,444502,321477
+3,w8,+ relocation within routes capped at 8 nodes,C2_8_1,1,0.022,402930,195759
+3,w8,+ relocation within routes capped at 8 nodes,R2_8_1,1,2.084,370294,281371
+3,w8,+ relocation within routes capped at 8 nodes,R1_8_1,1,1.343,455458,697794
+3,w8,+ relocation within routes capped at 8 nodes,RC1_8_1,1,1.937,541369,1005022
+3,w8,+ relocation within routes capped at 8 nodes,RC2_8_1,1,0.473,360476,318237
+3,s3,+ SWAP* over 3 neighbours,C1_8_1,1,0.0,368846,267586
+3,s3,+ SWAP* over 3 neighbours,C2_8_1,1,0.021,323330,147577
+3,s3,+ SWAP* over 3 neighbours,R2_8_1,1,1.274,282217,162309
+3,s3,+ SWAP* over 3 neighbours,R1_8_1,1,0.993,361069,554497
+3,s3,+ SWAP* over 3 neighbours,RC1_8_1,1,2.205,438859,639919
+3,s3,+ SWAP* over 3 neighbours,RC2_8_1,1,0.867,283110,136637
+3,ctl,"local search, control (second round)",C1_8_1,2,0.0,488549,355188
+3,ctl,"local search, control (second round)",C2_8_1,2,0.02,456648,206026
+3,ctl,"local search, control (second round)",R2_8_1,2,1.576,400727,232066
+3,ctl,"local search, control (second round)",R1_8_1,2,1.062,498642,758765
+3,ctl,"local search, control (second round)",RC1_8_1,2,1.894,607155,915040
+3,ctl,"local search, control (second round)",RC2_8_1,2,0.549,404059,196289
+3,w8,+ relocation within routes capped at 8 nodes,C2_8_1,2,0.029,389165,189660
+3,w8,+ relocation within routes capped at 8 nodes,C1_8_1,2,0.0,429406,311238
+3,w8,+ relocation within routes capped at 8 nodes,R2_8_1,2,0.946,349670,274807
+3,w8,+ relocation within routes capped at 8 nodes,R1_8_1,2,1.115,429545,675429
+3,w8,+ relocation within routes capped at 8 nodes,RC1_8_1,2,2.081,483175,890640
+3,w8,+ relocation within routes capped at 8 nodes,RC2_8_1,2,0.607,343918,307538
+3,s3,+ SWAP* over 3 neighbours,C2_8_1,2,0.015,423803,193446
+3,s3,+ SWAP* over 3 neighbours,C1_8_1,2,0.0,465777,339081
+3,s3,+ SWAP* over 3 neighbours,R1_8_1,2,0.94,464299,706062
+3,s3,+ SWAP* over 3 neighbours,R2_8_1,2,1.469,362860,201076
+3,s3,+ SWAP* over 3 neighbours,RC1_8_1,2,1.704,559359,876080
+3,s3,+ SWAP* over 3 neighbours,RC2_8_1,2,0.775,366977,176249
+3,ctl,"local search, control (second round)",C2_10_1,1,0.0,439638,234809
+3,ctl,"local search, control (second round)",C1_10_1,1,0.0,465035,335810
+3,ctl,"local search, control (second round)",R2_10_1,1,1.865,402626,249409
+3,ctl,"local search, control (second round)",R1_10_1,1,1.449,566481,817079
+3,ctl,"local search, control (second round)",RC1_10_1,1,2.276,660243,1080331
+3,ctl,"local search, control (second round)",RC2_10_1,1,1.388,408648,204792
+3,w8,+ relocation within routes capped at 8 nodes,C1_10_1,1,0.0,460927,332446
+3,w8,+ relocation within routes capped at 8 nodes,C2_10_1,1,0.0,423197,237642
+3,w8,+ relocation within routes capped at 8 nodes,R2_10_1,1,0.988,384001,316968
+3,w8,+ relocation within routes capped at 8 nodes,R1_10_1,1,1.596,561540,824626
+3,w8,+ relocation within routes capped at 8 nodes,RC1_10_1,1,2.149,665994,1284953
+3,w8,+ relocation within routes capped at 8 nodes,RC2_10_1,1,1.265,395259,365697
+3,s3,+ SWAP* over 3 neighbours,R2_10_1,1,0.939,324626,205598
+3,s3,+ SWAP* over 3 neighbours,C2_10_1,1,0.0,375133,204211
+3,s3,+ SWAP* over 3 neighbours,C1_10_1,1,0.0,405246,293680
+3,s3,+ SWAP* over 3 neighbours,R1_10_1,1,2.047,491189,734217
+3,s3,+ SWAP* over 3 neighbours,RC1_10_1,1,2.629,570718,913436
+3,s3,+ SWAP* over 3 neighbours,RC2_10_1,1,1.168,335213,171177
+3,ctl,"local search, control (second round)",C1_10_1,2,0.0,422357,304499
+3,ctl,"local search, control (second round)",R2_10_1,2,2.538,353125,229711
+3,ctl,"local search, control (second round)",C2_10_1,2,0.0,394686,211366
+3,ctl,"local search, control (second round)",R1_10_1,2,1.761,507419,723654
+3,ctl,"local search, control (second round)",RC1_10_1,2,1.97,604887,979236
+3,ctl,"local search, control (second round)",RC2_10_1,2,1.468,362609,177543
+3,w8,+ relocation within routes capped at 8 nodes,R2_10_1,2,0.931,323392,258364
+3,w8,+ relocation within routes capped at 8 nodes,C1_10_1,2,0.0,386362,277825
+3,w8,+ relocation within routes capped at 8 nodes,C2_10_1,2,0.0,357201,198867
+3,w8,+ relocation within routes capped at 8 nodes,R1_10_1,2,1.669,469465,662672
+3,w8,+ relocation within routes capped at 8 nodes,RC1_10_1,2,2.55,509459,988797
+3,w8,+ relocation within routes capped at 8 nodes,RC2_10_1,2,1.755,329760,290695
+3,s3,+ SWAP* over 3 neighbours,C1_10_1,2,0.0,446056,322233
+3,s3,+ SWAP* over 3 neighbours,R2_10_1,2,2.185,356728,219929
+3,s3,+ SWAP* over 3 neighbours,C2_10_1,2,0.818,410508,203645
+3,s3,+ SWAP* over 3 neighbours,R1_10_1,2,1.741,532166,763945
+3,s3,+ SWAP* over 3 neighbours,RC1_10_1,2,2.023,634905,1034505
+3,s3,+ SWAP* over 3 neighbours,RC2_10_1,2,1.422,370002,180266
