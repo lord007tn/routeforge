@@ -97,7 +97,12 @@ fn female_riders_go_to_the_bus_whose_driver_may_carry_them() {
     assert_eq!(owner(&s, &p, "f2"), Some("bus-b"));
     // The same plan is invalid once erin may no longer carry female riders.
     let mut changed = p.clone();
-    changed.driver_policy.drivers.iter_mut().find(|d| d.id == "erin").unwrap()
+    changed
+        .driver_policy
+        .drivers
+        .iter_mut()
+        .find(|d| d.id == "erin")
+        .unwrap()
         .allowed_passenger_groups = vec![PassengerGroup::Male];
     let errors = verify(&changed, &s).unwrap_err();
     assert!(
