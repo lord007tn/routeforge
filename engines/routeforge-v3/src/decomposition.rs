@@ -315,7 +315,14 @@ pub(super) fn partition(
             (loc, (release / 1800.).floor() as i64)
         })
         .collect();
-    let parts = p.config.parallelism;
+    // Keep insertion neighborhoods bounded as fleets grow. Several waves of
+    // smaller parts share the same worker and wall-time allowance; creating one
+    // huge part per worker made the million-activity constructor miss most work.
+    let parts = p
+        .config
+        .parallelism
+        .max(p.jobs.len().div_ceil(8192))
+        .min(128);
     let chunk = (p.jobs.len() / (3 * parts)).max(1);
     let mut sizes: HashMap<(usize, i64), usize> = HashMap::new();
     for &a in &anchor {
@@ -581,8 +588,11 @@ pub(super) fn partition(
     }
     let diag = std::env::var_os("ROUTEFORGE_DIAGNOSTICS").is_some();
     let started = Instant::now();
+    let workers = p.config.parallelism.min(groups.len());
+    let waves = groups.len().div_ceil(workers);
+    let per_part_ms = budget_ms / waves as u64;
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(groups.len())
+        .num_threads(workers)
         .build()
         .ok()?;
     let results = pool
@@ -593,7 +603,7 @@ pub(super) fn partition(
                     let remaining = deadline
                         .saturating_duration_since(Instant::now())
                         .as_millis() as u64;
-                    let derived = derive(p, group, remaining.max(1));
+                    let derived = derive(p, group, remaining.min(per_part_ms).max(1));
                     let ids: HashSet<&str> = derived.jobs.iter().map(|j| j.id.as_str()).collect();
                     let local: Vec<(String, String)> = pairs
                         .iter()
@@ -655,7 +665,7 @@ pub(super) fn partition(
     if diag {
         eprintln!(
             "{}",
-            serde_json::json!({"event":"fleet_partitions","round":round,"parts":groups.len(),"elapsed_ms":started.elapsed().as_millis(),
+            serde_json::json!({"event":"fleet_partitions","round":round,"parts":groups.len(),"workers":workers,"waves":waves,"elapsed_ms":started.elapsed().as_millis(),
             "roles":roles.len(),"classes":classes.len(),"moved_for_eligibility":moved,
             "jobs":groups.iter().map(|g| g.jobs.len()).collect::<Vec<_>>(),
             "vehicles":groups.iter().map(|g| g.vehicles.len()).collect::<Vec<_>>(),
@@ -666,7 +676,7 @@ pub(super) fn partition(
         state,
         iterations,
         evaluations,
-        workers: groups.len(),
+        workers,
     })
 }
 

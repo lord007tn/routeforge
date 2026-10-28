@@ -43,8 +43,38 @@ coverage, dispatchability, external wall time and Linux peak RSS; the manifest
 records binary SHA256, source revision/dirty state, kernel, CPU and budget.
 Timeouts/failures remain rows with unknown coverage. Do not rank partial plans by
 distance, or interpret a cooperative budget overrun as satisfying a hard deadline.
-Input generation, JSON and validation overhead are included in the externally
-measured solve/replan process wall time; fresh validation is measured separately.
+JSON parsing and validation inside the solver are included in the externally
+measured solve/replan process wall time. Fixture generation is recorded separately;
+input serialization is outside that solve time. Fresh validation is also separate.
+The runner exits unsuccessfully for partial or nondispatchable results even when
+their physical replay passes. Timeouts terminate the whole Linux process group,
+including a solver wrapped by GNU time, before starting another arm.
+
+For multiple workers use `--parallelism 16 --cpu-set 2-17` in place of `--cpu`.
+This changes the resource allowance and must not be compared to a one-core run
+as a solver-only speed improvement. Each arm records output and replay hashes.
+
+`scale.py` runs a cold ladder up to one million activities, in serial subprocesses
+so Python's previous fixture and output are released between sizes. Its default
+is eight paired jobs per input vehicle (rounded to whole five-vehicle role groups),
+not eight jobs actually served on every vehicle. Actual occupancy is measured.
+The million-activity rung has 500,000 jobs, 62,500 input mixed vehicles and
+1,000,001 unique registered locations. All original operational constraints and
+required jobs remain declared. This is a workload definition, not a result:
+
+```sh
+python benchmarks/operations/scale.py /path/to/routeforge /tmp/operations-ladder \
+  --activities 1000 10000 100000 250000 500000 1000000 \
+  --seeds 1 2 3 --parallelism 16 --cpu-set 2-17 --budget-ms 60000 \
+  --binary-source-revision <exact-build-commit>
+```
+
+Each rung has the same declared search allocation; its external process wall and
+fresh replay remain separate. Failures and incomplete rungs do not suppress larger
+attempts. `--max-iterations 0` measures construction plus the engine's existing
+bounded coverage repair; label it separately from the default optimization run.
+Build provenance is explicit because the benchmark checkout cannot establish
+which source produced a supplied executable. Omitted provenance stays unknown.
 
 Counts are separate: jobs, mandatory activities/stops, registered locations and
 available/input trucks. The first input has `2*jobs` activities and `2*jobs+1`

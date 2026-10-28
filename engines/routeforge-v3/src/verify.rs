@@ -90,6 +90,7 @@ pub fn verify(p: &Problem, s: &Solution) -> Result<(), Vec<String>> {
 pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<String>> {
     p.validate()?;
     let net = Network::new(p);
+    let driver_roster = crate::drivers::DriverIndex::new(p);
     let vehicle_by_id: HashMap<_, _> = p.vehicles.iter().map(|v| (v.id.as_str(), v)).collect();
     let job_by_id: HashMap<_, _> = p
         .jobs
@@ -257,7 +258,7 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
         let mut reloads = 0usize;
         check_load(p, v, &load, &groups, &own, &cargo_jobs, &mut errors);
         let initial = &route.visits[0];
-        let drivers = crate::drivers::DriverContext::new(p, v);
+        let drivers = driver_roster.context(v);
         let mut driver_index = 0;
         let mut rest_clock = drivers.rest_clock(0);
         let onboard_groups = |groups: &[f64; 3]| {

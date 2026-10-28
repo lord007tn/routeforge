@@ -58,3 +58,5 @@ jobs:
         run: python -m compileall -q benchmarks tools integrations/providers
       - name: Provider acquisition boundaries
         run: python -m unittest discover -s integrations/providers -p 'test_*.py'
+      - name: Benchmark timeout isolation
+        run: python -m unittest discover -s benchmarks/operations -p 'test_*.py'

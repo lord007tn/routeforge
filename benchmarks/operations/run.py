@@ -10,35 +10,78 @@ import json
 import os
 from pathlib import Path
 import platform
+import signal
 import subprocess
+import sys
 import time
 
 from generate import generate
 
 
 def write(path, value):
-    raw = json.dumps(value, separators=(",", ":"), allow_nan=False).encode()
-    path.write_bytes(raw)
-    return hashlib.sha256(raw).hexdigest()
+    with path.open("w", encoding="utf-8") as stream:
+        json.dump(value, stream, separators=(",", ":"), allow_nan=False)
+    return sha(path)
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def execute(command, environment, timeout):
+    # GNU time is a parent of the solver. Kill the whole session on timeout so
+    # a timed-out solver cannot contaminate the next serial measurement.
+    process = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, start_new_session=os.name == "posix")
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name == "posix":
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        else:
+            process.kill()
+        stdout, stderr = process.communicate()
+        raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
 def run(args):
+    if not 1 <= args.parallelism <= 64:
+        raise ValueError("parallelism must be in [1, 64]")
+    if args.max_iterations < 0:
+        raise ValueError("max_iterations must be nonnegative")
     args.output.mkdir(parents=True, exist_ok=False)
     binary = args.binary.resolve()
     environment = os.environ.copy()
     environment["ROUTEFORGE_KERNEL"] = args.kernel
-    manifest = {"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+    manifest = {"binary_sha256": sha(binary),
                 "source_revision": subprocess.check_output([args.git, "rev-parse", "HEAD"], cwd=Path(__file__).parent).decode().strip(),
                 "source_dirty": bool(subprocess.check_output([args.git, "status", "--porcelain", "--untracked-files=normal"], cwd=Path(__file__).parent)),
                 "platform": platform.platform(), "cpu": args.cpu, "kernel": args.kernel,
                 "budget_ms": args.budget_ms, "process_timeout_s": args.timeout,
+                "parallelism": args.parallelism, "cpu_set": args.cpu_set,
+                "binary_source_revision": args.binary_source_revision,
+                "max_iterations": args.max_iterations,
                 "max_stops_per_truck": args.max_stops,
                 "synthetic": True, "started_unix_s": time.time()}
+    manifest["argv"] = list(sys.argv)
+    manifest["source_files_sha256"] = {name: sha(Path(__file__).with_name(name))
+        for name in ["run.py", "generate.py"]}
     write(args.output / "manifest.json", manifest)
     prefix = ["taskset", "-c", str(args.cpu)] if args.cpu is not None else []
+    if args.cpu_set:
+        prefix = ["taskset", "-c", args.cpu_set]
     rows = []
     for seed in args.seeds:
+        generation_start = time.monotonic()
         problem = generate(args.jobs, args.trucks, seed, args.budget_ms)
+        problem["config"]["parallelism"] = args.parallelism
+        problem["config"]["max_iterations"] = args.max_iterations
+        generation_wall_s = time.monotonic() - generation_start
         if args.max_stops is not None:
             if args.max_stops < 1:
                 raise ValueError("max_stops must be positive")
@@ -90,15 +133,18 @@ def run(args):
                 "activities": sum(len(j["activities"]) for j in problem["jobs"]),
                 "trucks": args.trucks, "locations": len(problem["locations"]), "input_sha256": digest,
                 "verified": False, "outcome": "not_run", "served_jobs": None, "unassigned": None,
-                "dispatchable": None, "wall_s": None, "peak_rss_kib": None}
+                "dispatchable": None, "complete": False, "wall_s": None, "peak_rss_kib": None,
+                "generation_wall_s": generation_wall_s}
             row["unavailable_trucks"] = len(unavailable)
             row["unavailable_drivers"] = sum(bool(d.get("forbidden_windows")) for d in problem["driver_policy"]["drivers"])
             start = time.monotonic()
+            phase = "solve"
             try:
                 # GNU time measures the child on Linux; replay is timed separately.
                 timing = ["/usr/bin/time", "-f", "%M", "-o", str(directory / "rss.txt")] if platform.system() == "Linux" else []
-                result = subprocess.run(prefix + timing + [str(binary), "replan" if is_replan else "solve", str(input_path), str(output_path)],
-                    env=environment, capture_output=True, timeout=args.timeout)
+                result = execute(prefix + timing + [str(binary), "replan" if is_replan else "solve", str(input_path), str(output_path)],
+                    environment, args.timeout)
+                row["returncode"] = result.returncode
                 row["wall_s"] = round(time.monotonic() - start, 3)
                 row["wall_within_budget"] = row["wall_s"] <= args.budget_ms / 1000
                 (directory / "stderr.txt").write_bytes(result.stderr)
@@ -107,14 +153,17 @@ def run(args):
                     row["peak_rss_kib"] = int(values[-1]) if values and values[-1].isdigit() else None
                 row["outcome"] = "process_failed"
                 if result.returncode == 0:
+                    phase = "replay"
                     replay_start = time.monotonic()
-                    replay = subprocess.run(prefix + [str(binary), "validate-replan" if is_replan else "validate", str(input_path), str(output_path)],
-                        env=environment, capture_output=True, timeout=args.timeout)
+                    replay = execute(prefix + [str(binary), "validate-replan" if is_replan else "validate", str(input_path), str(output_path)],
+                        environment, args.timeout)
                     row["replay_wall_s"] = round(time.monotonic() - replay_start, 3)
                     (directory / "replay.json").write_bytes(replay.stdout)
                     (directory / "replay-stderr.txt").write_bytes(replay.stderr)
                     payload = json.loads(output_path.read_text())
                     solution = payload["solution"] if is_replan else payload
+                    row["output_sha256"] = sha(output_path)
+                    row["replay_sha256"] = sha(directory / "replay.json")
                     used_ids = {r["vehicle_id"] for r in solution["routes"] if r["stops"]}
                     row.update(verified=replay.returncode == 0,
                         outcome="verified" if replay.returncode == 0 else "replay_failed",
@@ -125,12 +174,20 @@ def run(args):
                         used_passenger_vehicles=sum(v["id"] in used_ids and v["capacity"][2] > 0 for v in problem["vehicles"]),
                         solver_elapsed_ms=solution["statistics"]["elapsed_ms"],
                         distance_m=solution["total_distance_m"], duration_s=solution["total_duration_s"])
-                    previous = solution if row["verified"] else None
+                    row["complete"] = row["verified"] and row["unassigned"] == 0 and row["dispatchable"]
+                    row["served_activities"] = sum(len(r["stops"]) for r in solution["routes"])
+                    previous = solution if args.dynamic and row["verified"] else None
                     if is_replan:
                         row["reassigned_jobs"] = payload["audit"]["reassigned_jobs"]
                         row["changed_successors"] = payload["audit"]["changed_successors"]
-            except subprocess.TimeoutExpired:
-                row.update(outcome="timeout", wall_s=round(time.monotonic() - start, 3), wall_within_budget=False)
+                    del payload, solution
+            except subprocess.TimeoutExpired as error:
+                (directory / "timeout-stderr.txt").write_bytes(error.stderr or b"")
+                row.update(outcome="timeout", timeout_phase=phase)
+                if phase == "solve":
+                    row.update(wall_s=round(time.monotonic() - start, 3), wall_within_budget=False)
+                else:
+                    row["replay_wall_s"] = round(time.monotonic() - replay_start, 3)
                 previous = None
             rows.append(row)
             # Write each receipt immediately so interruptions retain completed arms.
@@ -138,7 +195,7 @@ def run(args):
             print(json.dumps(row), flush=True)
             if row["outcome"] != "verified":
                 break  # Do not invent the next revision after an unapplied event.
-    return 0 if all(r["verified"] for r in rows) else 1
+    return 0 if rows and all(r["complete"] for r in rows) else 1
 
 
 if __name__ == "__main__":
@@ -151,7 +208,12 @@ if __name__ == "__main__":
     parser.add_argument("--budget-ms", type=int, default=20000)
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--kernel", choices=["0", "1", "auto", "hybrid"], default="auto")
-    parser.add_argument("--cpu", type=int)
+    affinity = parser.add_mutually_exclusive_group()
+    affinity.add_argument("--cpu", type=int)
+    affinity.add_argument("--cpu-set", help="Linux taskset list, for example 2-17")
+    parser.add_argument("--parallelism", type=int, default=1)
+    parser.add_argument("--max-iterations", type=int, default=1000000)
+    parser.add_argument("--binary-source-revision", help="Build provenance; unknown if omitted, never inferred from the runner checkout")
     parser.add_argument("--dynamic", action="store_true")
     parser.add_argument("--max-stops", type=int, help="Override each truck's activity limit to exercise occupied fleets")
     parser.add_argument("--git", default="git", help="Use git.exe when WSL reads a Windows-created worktree")

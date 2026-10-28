@@ -610,6 +610,7 @@ impl<'a> Ctx<'a> {
             .enumerate()
             .map(|(i, j)| (j.id.as_str(), i))
             .collect();
+        let driver_index = crate::drivers::DriverIndex::new(p);
         let vehs = p
             .vehicles
             .iter()
@@ -632,9 +633,8 @@ impl<'a> Ctx<'a> {
                         })
                     })
                     .collect();
-                let drivers = DriverContext::new(p, v);
-                let exact_only =
-                    crate::drivers::assignment(p, v).is_some_and(|a| !a.handovers.is_empty());
+                let drivers = driver_index.context(v);
+                let exact_only = drivers.assignment.is_some_and(|a| !a.handovers.is_empty());
                 let screen_exact = p.conditions.is_empty()
                     && p.driver_policy.is_empty()
                     && v.fuel.is_none()
