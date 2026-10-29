@@ -3,6 +3,46 @@
 All notable changes to the RouteForge engine (`engines/routeforge-v3`). Dates are
 UTC. Measured results live in [docs/results](docs/results/).
 
+## Unreleased
+
+### Million-scale construction
+
+- Add a serial, three-seed matrix over 10, 100, 1k, 10k, 25k, 50k, 100k,
+  250k, 500k and 1m for mixed fleets, equal vehicle/route counts, one long route
+  and a 12-hour overload control. The three positive profiles complete every
+  rung on every seed, including all three million targets. All 120 outputs pass
+  fresh replay; 99 are complete and 21 are intentional nondispatchable overloads.
+  [Dated measurements and limitations](docs/results/2026-10-29-million/README.md).
+- Retain positive service, custody, required work and physical constraints.
+  One million stops on one vehicle uses a hypothetical long horizon; 30-second
+  services alone require about 347 days. No real-road, million-scale live-update,
+  optimality or universal rich-instance completion claim is made.
+- Record generation, serialization, solve wall, replay, native and supervisor
+  RSS, exact source/binary/input/output/replay hashes and failures separately.
+  Timeouts kill the Linux child process group. Partial plans fail completion.
+
+### Engine and verification
+
+- Index driver rosters, compact synthetic partition registries while restoring
+  global visit IDs, and run bounded-size partitions in worker waves. Share equal
+  actual eligibility lists without merging capacity or custody rules.
+- Add replayed whole-job construction for large single routes and dedicated
+  one-job routes. Widen insertion positions beyond 65,535 and try empty eligible
+  vehicles when occupied-route screens miss required work.
+- Remove redundant warm partition processing for one vehicle and complete
+  construction-only results. The preceding 250k single-route timeout is retained
+  alongside the corrected rerun rather than erased from the evidence.
+- Admit incoming station reachability before applying the fuel detour candidate
+  limit. Six unreachable low-detour stations could hide a reachable refuel;
+  the preceding partial million-stop route and its small reproduction are retained.
+- Index active cargo occupancy and independent exposure events, stream large
+  CLI JSON, and add `validate-summary` after full physical replay.
+- Local validation: 387 engine tests in each kernel mode, 20 saved-ingestion,
+  14 business, 7 provider and 3 benchmark tests pass, plus formatting and release
+  Clippy with warnings denied. A functional cargo-repair fixture now has a
+  1-second allowance instead of 100 ms; its coverage/cargo/cost assertions stay.
+  PR CI does not build Docker images automatically.
+
 ## 0.6.0 — 2026-10-25
 
 ### Operational constraints

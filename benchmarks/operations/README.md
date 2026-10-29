@@ -1,5 +1,8 @@
 # Operational and fleet-size benchmark
 
+Measured outcomes, exact identities and retained failed attempts are in the
+[29 October results](../../docs/results/2026-10-29-million/README.md).
+
 ## Ascending workload matrix
 
 The current acceptance ladder is `10, 100, 1k, 10k, 25k, 50k, 100k, 250k,
