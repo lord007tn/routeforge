@@ -3206,8 +3206,10 @@ impl<'a> Search<'a> {
         // A large fixed vehicle cost ranks every empty vehicle's positions
         // behind those on used routes. When every tried position fails and
         // none of them opened a vehicle, try the cheapest positions of a few
-        // empty vehicles whose fixed cost is large (`Veh::dear_to_open`) before
-        // giving up. Without this, a regional fleet with fixed costs left a
+        // empty vehicles before giving up. Required work gets these attempts
+        // regardless of its opening cost: a cheap occupied-route screen may
+        // fail full replay (for example on existing cargo exposure). Optional
+        // work keeps the `dear_to_open` heuristic. A regional fleet with fixed costs left a
         // third of its work unassigned that empty vehicles could serve. Where
         // the fixed cost is small next to driving costs, untried empty
         // vehicles are simply poor options: opening them for hard jobs left
@@ -3218,7 +3220,9 @@ impl<'a> Search<'a> {
                 .filter(|&n| {
                     let c = &cands[n];
                     let veh = &self.ctx.vehs[c.v as usize];
-                    self.plan.routes[c.v as usize].is_empty() && !veh.exact_only && veh.dear_to_open
+                    self.plan.routes[c.v as usize].is_empty()
+                        && !veh.exact_only
+                        && (self.required[j] || veh.dear_to_open)
                 })
                 .collect();
             empty.sort_by(|&a, &b| cands[a].delta.total_cmp(&cands[b].delta));
@@ -5802,6 +5806,85 @@ pub(super) fn retime(p: &Problem, v: usize, stops: &[StopRef], places: &[usize])
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn required_service_opens_an_empty_vehicle_after_cheap_positions_fail_exposure() {
+        let mut vehicles = Vec::new();
+        let mut jobs = Vec::new();
+        for i in 0..40 {
+            vehicles.push(
+                json!({"id":format!("v{i}"),"start":0,"end":0,"capacity":[1.],
+                "shift":{"start_s":0.,"end_s":2000.},
+                "locked_prefix":[{"job_id":format!("j{i}"),"activity_id":"pick","place_index":0}]}),
+            );
+            jobs.push(json!({"id":format!("j{i}"),"allowed_vehicle_ids":[format!("v{i}")],
+                "cargo_exposure":{"resource":"kg","max_duration_s":10.},
+                "activities":[
+                    {"id":"pick","kind":"pickup","load_change":[1.],"places":[{"location":0,"windows":[{"start_s":0.,"end_s":0.}]}]},
+                    {"id":"drop","kind":"delivery","load_change":[-1.],"places":[{"location":0,"windows":[{"start_s":1.,"end_s":1000.}]}]}
+                ]}));
+        }
+        vehicles.push(json!({"id":"empty","start":0,"end":0,"capacity":[1.],
+            "shift":{"start_s":0.,"end_s":2000.}}));
+        jobs.push(json!({"id":"required-visit","activities":[{"id":"work","kind":"visit","load_change":[0.],
+            "places":[{"location":0,"service_s":200.,"windows":[{"start_s":0.,"end_s":0.}]}]}]}));
+        let p: Problem = serde_json::from_value(json!({"locations":["depot"],"resources":["kg"],
+            "travel":{"kind":"synthetic_euclidean","coordinates_m":[[0.,0.]],"speed_mps":1.},
+            "vehicles":vehicles,"required_job_ids":jobs.iter().map(|j| j["id"].as_str().unwrap()).collect::<Vec<_>>(),"jobs":jobs,
+            "conditions":[{"kind":"traffic","start_s":0.,"end_s":2000.,"duration_multiplier":1.}],
+            "objective":{"per_vehicle":100.,"per_distance_m":1.},
+            "config":{"time_limit_ms":1000,"max_iterations":0}}))
+        .unwrap();
+        p.validate().unwrap();
+        let net = Network::new(&p);
+        let mut routes: Vec<_> = (0..40)
+            .map(|j| {
+                schedule(
+                    &p,
+                    &net,
+                    j,
+                    &[
+                        StopRef {
+                            job: j,
+                            activity: 0,
+                        },
+                        StopRef {
+                            job: j,
+                            activity: 1,
+                        },
+                    ],
+                    None,
+                )
+                .unwrap()
+            })
+            .collect();
+        routes.push(empty_route("empty"));
+        let state = State {
+            routes,
+            unassigned: vec![40],
+        };
+        let eligibility = crate::solver::vehicle_eligibility(&p);
+        let result = solve(
+            &p,
+            &eligibility,
+            Some(&state),
+            Instant::now() + std::time::Duration::from_secs(1),
+            1,
+        );
+        assert!(
+            result.state.unassigned.is_empty(),
+            "{:?}",
+            result.state.unassigned
+        );
+        assert_eq!(
+            result.state.routes[40].stops,
+            vec![StopRef {
+                job: 40,
+                activity: 0
+            }]
+        );
+        verify_routes(&p, &result.state.routes).unwrap();
+    }
 
     /// Ten deliveries (some with two windows) and two pickup-and-delivery
     /// pairs on asymmetric travel, with capacity, distance and duration limits.

@@ -46,6 +46,11 @@ distance, or interpret a cooperative budget overrun as satisfying a hard deadlin
 JSON parsing and validation inside the solver are included in the externally
 measured solve/replan process wall time. Fixture generation is recorded separately;
 input serialization is outside that solve time. Fresh validation is also separate.
+`input_write_wall_s` includes serialization and hashing. `pipeline_wall_s` runs
+from the case revision through serialization, solving, replay and output accounting;
+seed fixture generation is outside it. Linux `supervisor_peak_rss_kib` is the
+cumulative Python supervisor peak for that rung, separate from the solver's peak.
+Those two peaks can occur at different times; their sum is not measured live RSS.
 The runner exits unsuccessfully for partial or nondispatchable results even when
 their physical replay passes. Timeouts terminate the whole Linux process group,
 including a solver wrapped by GNU time, before starting another arm.

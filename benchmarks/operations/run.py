@@ -62,6 +62,7 @@ def run(args):
                 "source_revision": subprocess.check_output([args.git, "rev-parse", "HEAD"], cwd=Path(__file__).parent).decode().strip(),
                 "source_dirty": bool(subprocess.check_output([args.git, "status", "--porcelain", "--untracked-files=normal"], cwd=Path(__file__).parent)),
                 "platform": platform.platform(), "cpu": args.cpu, "kernel": args.kernel,
+                "python_version": platform.python_version(),
                 "budget_ms": args.budget_ms, "process_timeout_s": args.timeout,
                 "parallelism": args.parallelism, "cpu_set": args.cpu_set,
                 "binary_source_revision": args.binary_source_revision,
@@ -92,6 +93,7 @@ def run(args):
         if args.dynamic:
             cases += ["traffic-weather", "road-close", "road-reopen-stop-update", "capacity-change", "accident", "driver-absent"]
         for revision, case in enumerate(cases):
+            case_started = time.monotonic()
             directory = args.output / f"seed-{seed}-{case}"
             directory.mkdir()
             if case == "traffic-weather":
@@ -128,13 +130,15 @@ def run(args):
                         "current_driver_id": f"driver-{i}"} for i, v in enumerate(problem["vehicles"])],
                     "completed": []}
             input_path, output_path = directory / "input.json", directory / "output.json"
+            write_started = time.monotonic()
             digest = write(input_path, request)
             row = {"seed": seed, "case": case, "jobs": len(problem["jobs"]),
                 "activities": sum(len(j["activities"]) for j in problem["jobs"]),
                 "trucks": args.trucks, "locations": len(problem["locations"]), "input_sha256": digest,
                 "verified": False, "outcome": "not_run", "served_jobs": None, "unassigned": None,
                 "dispatchable": None, "complete": False, "wall_s": None, "peak_rss_kib": None,
-                "generation_wall_s": generation_wall_s}
+                "generation_wall_s": generation_wall_s,
+                "input_write_wall_s": time.monotonic() - write_started}
             row["unavailable_trucks"] = len(unavailable)
             row["unavailable_drivers"] = sum(bool(d.get("forbidden_windows")) for d in problem["driver_policy"]["drivers"])
             start = time.monotonic()
@@ -189,6 +193,10 @@ def run(args):
                 else:
                     row["replay_wall_s"] = round(time.monotonic() - replay_start, 3)
                 previous = None
+            row["pipeline_wall_s"] = time.monotonic() - case_started
+            if platform.system() == "Linux":
+                import resource
+                row["supervisor_peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
             rows.append(row)
             # Write each receipt immediately so interruptions retain completed arms.
             write(args.output / "results.json", rows)
