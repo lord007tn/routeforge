@@ -16,6 +16,7 @@ import sys
 import time
 
 from generate import generate
+from shapes import PROFILES, workload
 
 
 def write(path, value):
@@ -54,6 +55,14 @@ def run(args):
         raise ValueError("parallelism must be in [1, 64]")
     if args.max_iterations < 0:
         raise ValueError("max_iterations must be nonnegative")
+    if args.profile is None and (args.jobs is None or args.trucks is None):
+        raise ValueError("jobs and trucks are required without a named profile")
+    if args.profile is not None and args.size is None:
+        raise ValueError("size is required for a named profile")
+    if args.summary_replay and args.dynamic:
+        raise ValueError("summary replay currently supports cold ladders only")
+    if args.memory_mib is not None and (args.memory_mib <= 0 or platform.system() != "Linux"):
+        raise ValueError("a positive native memory cap is supported on Linux only")
     args.output.mkdir(parents=True, exist_ok=False)
     binary = args.binary.resolve()
     environment = os.environ.copy()
@@ -68,18 +77,25 @@ def run(args):
                 "binary_source_revision": args.binary_source_revision,
                 "max_iterations": args.max_iterations,
                 "max_stops_per_truck": args.max_stops,
+                "profile": args.profile, "rung": args.size,
+                "memory_limit_mib": args.memory_mib, "summary_replay": args.summary_replay,
                 "synthetic": True, "started_unix_s": time.time()}
     manifest["argv"] = list(sys.argv)
     manifest["source_files_sha256"] = {name: sha(Path(__file__).with_name(name))
-        for name in ["run.py", "generate.py"]}
+        for name in ["run.py", "generate.py", "shapes.py"]}
     write(args.output / "manifest.json", manifest)
     prefix = ["taskset", "-c", str(args.cpu)] if args.cpu is not None else []
     if args.cpu_set:
         prefix = ["taskset", "-c", args.cpu_set]
+    limit = ["prlimit", f"--as={args.memory_mib * 1024 * 1024}", "--"] if args.memory_mib else []
     rows = []
     for seed in args.seeds:
         generation_start = time.monotonic()
-        problem = generate(args.jobs, args.trucks, seed, args.budget_ms)
+        contract = {}
+        if args.profile:
+            problem, contract = workload(args.profile, args.size, seed, args.budget_ms)
+        else:
+            problem = generate(args.jobs, args.trucks, seed, args.budget_ms)
         problem["config"]["parallelism"] = args.parallelism
         problem["config"]["max_iterations"] = args.max_iterations
         distinct_coordinates = len({tuple(p) for p in problem["travel"]["coordinates_m"]})
@@ -135,7 +151,8 @@ def run(args):
             digest = write(input_path, request)
             row = {"seed": seed, "case": case, "jobs": len(problem["jobs"]),
                 "activities": sum(len(j["activities"]) for j in problem["jobs"]),
-                "trucks": args.trucks, "locations": len(problem["locations"]), "input_sha256": digest,
+                "trucks": len(problem["vehicles"]), "locations": len(problem["locations"]), "input_sha256": digest,
+                "workload_contract": contract,
                 "distinct_coordinates": distinct_coordinates,
                 "verified": False, "outcome": "not_run", "served_jobs": None, "unassigned": None,
                 "dispatchable": None, "complete": False, "wall_s": None, "peak_rss_kib": None,
@@ -148,7 +165,7 @@ def run(args):
             try:
                 # GNU time measures the child on Linux; replay is timed separately.
                 timing = ["/usr/bin/time", "-f", "%M", "-o", str(directory / "rss.txt")] if platform.system() == "Linux" else []
-                result = execute(prefix + timing + [str(binary), "replan" if is_replan else "solve", str(input_path), str(output_path)],
+                result = execute(prefix + timing + limit + [str(binary), "replan" if is_replan else "solve", str(input_path), str(output_path)],
                     environment, args.timeout)
                 row["returncode"] = result.returncode
                 row["wall_s"] = round(time.monotonic() - start, 3)
@@ -161,32 +178,32 @@ def run(args):
                 if result.returncode == 0:
                     phase = "replay"
                     replay_start = time.monotonic()
-                    replay = execute(prefix + [str(binary), "validate-replan" if is_replan else "validate", str(input_path), str(output_path)],
+                    replay_mode = "validate-summary" if args.summary_replay else "validate-replan" if is_replan else "validate"
+                    replay = execute(prefix + limit + [str(binary), replay_mode, str(input_path), str(output_path)],
                         environment, args.timeout)
                     row["replay_wall_s"] = round(time.monotonic() - replay_start, 3)
                     (directory / "replay.json").write_bytes(replay.stdout)
                     (directory / "replay-stderr.txt").write_bytes(replay.stderr)
-                    payload = json.loads(output_path.read_text())
-                    solution = payload["solution"] if is_replan else payload
                     row["output_sha256"] = sha(output_path)
                     row["replay_sha256"] = sha(directory / "replay.json")
-                    used_ids = {r["vehicle_id"] for r in solution["routes"] if r["stops"]}
-                    row.update(verified=replay.returncode == 0,
-                        outcome="verified" if replay.returncode == 0 else "replay_failed",
-                        served_jobs=len(problem["jobs"]) - len(solution["unassigned"]),
-                        unassigned=len(solution["unassigned"]), dispatchable=solution["dispatchable"],
-                        used_trucks=sum(bool(r["stops"]) for r in solution["routes"]),
-                        used_cargo_trucks=sum(v["id"] in used_ids and v["capacity"][2] == 0 for v in problem["vehicles"]),
-                        used_passenger_vehicles=sum(v["id"] in used_ids and v["capacity"][2] > 0 for v in problem["vehicles"]),
-                        solver_elapsed_ms=solution["statistics"]["elapsed_ms"],
-                        distance_m=solution["total_distance_m"], duration_s=solution["total_duration_s"])
-                    row["complete"] = row["verified"] and row["unassigned"] == 0 and row["dispatchable"]
-                    row["served_activities"] = sum(len(r["stops"]) for r in solution["routes"])
-                    previous = solution if args.dynamic and row["verified"] else None
-                    if is_replan:
-                        row["reassigned_jobs"] = payload["audit"]["reassigned_jobs"]
-                        row["changed_successors"] = payload["audit"]["changed_successors"]
-                    del payload, solution
+                    if args.summary_replay:
+                        summary = json.loads(replay.stdout) if replay.returncode == 0 else {}
+                        row.update(summary)
+                        row.update(verified=replay.returncode == 0 and summary.get("valid") is True,
+                            outcome="verified" if replay.returncode == 0 and summary.get("valid") is True else "replay_failed")
+                        row["complete"] = row["verified"] and row["unassigned"] == 0 and row["dispatchable"]
+                    else:
+                        payload = json.loads(output_path.read_text())
+                        solution = payload["solution"] if is_replan else payload
+                        metrics_from_solution(row, problem, solution, replay.returncode)
+                        previous = solution if args.dynamic and row["verified"] else None
+                        if is_replan:
+                            row["reassigned_jobs"] = payload["audit"]["reassigned_jobs"]
+                            row["changed_successors"] = payload["audit"]["changed_successors"]
+                        del payload, solution
+                    if contract.get("target_occupied_routes") is not None:
+                        row["shape_satisfied"] = row["verified"] and row["used_trucks"] == contract["target_occupied_routes"]
+                        row["complete"] = row["complete"] and row["shape_satisfied"]
             except subprocess.TimeoutExpired as error:
                 (directory / "timeout-stderr.txt").write_bytes(error.stderr or b"")
                 row.update(outcome="timeout", timeout_phase=phase)
@@ -196,6 +213,9 @@ def run(args):
                     row["replay_wall_s"] = round(time.monotonic() - replay_start, 3)
                 previous = None
             row["pipeline_wall_s"] = time.monotonic() - case_started
+            row["input_unchanged"] = sha(input_path) == digest
+            if not row["input_unchanged"]:
+                row.update(verified=False, complete=False, outcome="input_changed")
             if platform.system() == "Linux":
                 import resource
                 row["supervisor_peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -208,12 +228,30 @@ def run(args):
     return 0 if rows and all(r["complete"] for r in rows) else 1
 
 
+def metrics_from_solution(row, problem, solution, returncode):
+    used_ids = {r["vehicle_id"] for r in solution["routes"] if r["stops"]}
+    row.update(verified=returncode == 0, outcome="verified" if returncode == 0 else "replay_failed",
+        served_jobs=len(problem["jobs"]) - len(solution["unassigned"]),
+        unassigned=len(solution["unassigned"]), dispatchable=solution["dispatchable"],
+        used_trucks=len(used_ids),
+        used_cargo_trucks=sum(v["id"] in used_ids and v["capacity"][2] == 0 for v in problem["vehicles"]),
+        used_passenger_vehicles=sum(v["id"] in used_ids and v["capacity"][2] > 0 for v in problem["vehicles"]),
+        solver_elapsed_ms=solution["statistics"]["elapsed_ms"],
+        distance_m=solution["total_distance_m"], duration_s=solution["total_duration_s"],
+        served_activities=sum(len(r["stops"]) for r in solution["routes"]))
+    row["complete"] = row["verified"] and row["unassigned"] == 0 and row["dispatchable"]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--jobs", type=int, required=True)
-    parser.add_argument("--trucks", type=int, required=True)
+    parser.add_argument("--jobs", type=int)
+    parser.add_argument("--trucks", type=int)
+    parser.add_argument("--profile", choices=PROFILES)
+    parser.add_argument("--size", type=int)
+    parser.add_argument("--summary-replay", action="store_true")
+    parser.add_argument("--memory-mib", type=int, help="Linux native address-space cap; recorded separately from measured RSS")
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--budget-ms", type=int, default=20000)
     parser.add_argument("--timeout", type=float, default=180)

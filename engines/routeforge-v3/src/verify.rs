@@ -22,7 +22,7 @@ fn check_load(
     load: &[f64],
     groups: &[f64; 3],
     own: &HashMap<usize, Vec<f64>>,
-    cargo_jobs: &[usize],
+    cargo_jobs: &HashSet<usize>,
     errors: &mut Vec<String>,
 ) {
     push(
@@ -153,11 +153,6 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
         let mut groups = [0.; 3];
         let seats = p.seat_dimension();
         let mut own = HashMap::new();
-        let cargo_jobs: Vec<_> = jobs
-            .iter()
-            .copied()
-            .filter(|&job| p.jobs[job].cargo.is_some())
-            .collect();
         // Multi-trip routes: reload visits open trips; a job's depot goods are
         // loaded when the trip of its first activity starts.
         let mut stop_trip = Vec::with_capacity(route.stops.len());
@@ -256,6 +251,20 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
             own.insert(j, x);
         }
         let mut reloads = 0usize;
+        let mut cargo_jobs: HashSet<_> = jobs
+            .iter()
+            .copied()
+            .filter(|&j| {
+                p.jobs[j].cargo.as_ref().is_some_and(|cargo| {
+                    let d = p
+                        .resources
+                        .iter()
+                        .position(|r| r == &cargo.resource)
+                        .expect("validated resource");
+                    own[&j][d] > EPS
+                })
+            })
+            .collect();
         check_load(p, v, &load, &groups, &own, &cargo_jobs, &mut errors);
         let initial = &route.visits[0];
         let drivers = driver_roster.context(v);
@@ -507,6 +516,18 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                         own_load[d] += a.load_change[d];
                         load[d] += a.load_change[d];
                     }
+                    if let Some(cargo) = &job.cargo {
+                        let d = p
+                            .resources
+                            .iter()
+                            .position(|r| r == &cargo.resource)
+                            .expect("validated resource");
+                        if own_load[d] > EPS {
+                            cargo_jobs.insert(r.job);
+                        } else {
+                            cargo_jobs.remove(&r.job);
+                        }
+                    }
                     push(
                         &mut errors,
                         own_load.iter().all(|x| *x >= -EPS),
@@ -612,6 +633,9 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                                     load[d] += x[d];
                                 }
                                 own.insert(j, x);
+                                if p.jobs[j].cargo.is_some() {
+                                    cargo_jobs.insert(j);
+                                }
                             }
                         }
                         check_load(p, v, &load, &groups, &own, &cargo_jobs, &mut errors);

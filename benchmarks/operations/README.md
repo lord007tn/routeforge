@@ -1,5 +1,54 @@
 # Operational and fleet-size benchmark
 
+## Ascending workload matrix
+
+The current acceptance ladder is `10, 100, 1k, 10k, 25k, 50k, 100k, 250k,
+500k, 1m`. `matrix.py` runs every selected shape at each rung before moving up;
+it accepts only a prefix starting at 10. Counts describe input dimensions and
+actual results separately:
+
+| Shape | Rung N means | Jobs / activities / input vehicles | Complete-plan route requirement |
+|---|---|---|---|
+| `balanced-fleet` | N activity stops | N/2 paired jobs; N stops; about N/16 mixed vehicles, rounded to groups of five | Occupancy is measured |
+| `fleet-routes` | N vehicles and N routes | N delivery jobs with initial goods/passengers; N stops; N mixed vehicles | Exactly N occupied routes; max one stop each |
+| `single-route` | N activity stops on one route | N/2 paired jobs; N stops; one hybrid cargo/passenger vehicle | Exactly one occupied route |
+| `single-route-day` | The same single vehicle within 12 hours | Same positive 30-second service and declared hard rules | Known overload when minimum service alone exceeds the shift |
+
+All jobs are required. Fleet profiles mix three fifths cargo trucks and two fifths
+passenger minibuses. The single vehicle supports kg, pallets and seats, refrigeration,
+incompatible cargo, passenger nonmixing and both declared passenger groups. Loads
+change at every pickup/drop. Its shuffled jobs use synthetic grid coordinates,
+one-hour cargo exposure, ride bounds, fuel stations, driving breaks and an explicit
+driver calendar. No execution witness is supplied to cold search.
+
+The long single-route horizon is `120*N + 86400` seconds. This is a hypothetical
+scale test: one million positive 30-second services already require 30,000,000
+seconds before travel. It does not represent a realistic single working day or
+establish statutory duty-time compliance. The 12-hour profile retains its shift
+and reports missing work; it is a diagnostic control, never a million-stop success.
+
+```sh
+python benchmarks/operations/matrix.py /path/to/routeforge /tmp/shape-matrix \
+  --seeds 1 2 3 --parallelism 16 --cpu-set 2-17 \
+  --memory-mib 18432 --binary-source-revision <exact-build-commit>
+```
+
+This measures construction and bounded coverage repair (`max_iterations: 0`),
+not an optimality proof. Registered per-run search allowances grow from 1 second
+at 10/100 to 240 seconds at 1m; every actual process wall is retained. The Linux
+native **address-space cap** is separate from measured peak RSS. Generation,
+serialization, solving, fresh replay and supervisor memory are distinguished.
+Large output is accounted by `validate-summary` after full independent replay,
+so Python need not deserialize millions of emitted visits.
+
+`matrix.json` starts with every requested case marked `not_run`. Failures do not
+suppress later rungs. Physical verification, complete coverage, dispatchability,
+shape satisfaction and expected overload are separate facts. A verified overload
+may satisfy a negative-control expectation while its plan remains incomplete and
+nondispatchable; it never contributes to complete throughput results.
+
+## Existing operational protocol
+
 This benchmark extends the classic and rich comparisons with **serial event
 replanning and explicitly large fleet counts**. It is fictional: distinct planar
 pickup/drop locations are synthetic metres, not real roads or provider forecasts.

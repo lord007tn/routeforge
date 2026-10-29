@@ -211,8 +211,30 @@ impl Tracker {
 /// Independent quantity-interval replay. Every unloaded quantity interval is
 /// intersected with the ordered loading intervals; no search tracker is used.
 pub(crate) fn replay_route(p: &Problem, route: &Route) -> Result<(), String> {
-    let jobs: HashSet<_> = route.stops.iter().map(|s| s.job).collect();
-    for j in jobs {
+    // Index actual activity visits once. Prefix distances include every detour,
+    // fuel/rest stop and other job; clocks remain the original emitted clocks.
+    let mut events: HashMap<usize, Vec<(usize, &Visit, f64)>> = HashMap::new();
+    let (mut distance, mut step) = (0., 0);
+    for visit in &route.visits {
+        distance += visit.distance_from_previous_m;
+        if visit.kind != "activity" {
+            continue;
+        }
+        let stop = *route.stops.get(step).ok_or("missing exposure activity")?;
+        step += 1;
+        if p.jobs[stop.job].cargo_exposure.is_some() {
+            events
+                .entry(stop.job)
+                .or_default()
+                .push((stop.activity, visit, distance));
+        }
+    }
+    let start = route
+        .visits
+        .first()
+        .ok_or("missing cargo route start")?
+        .departure_s;
+    for (j, events) in events {
         let Some(e) = &p.jobs[j].cargo_exposure else {
             continue;
         };
@@ -221,21 +243,18 @@ pub(crate) fn replay_route(p: &Problem, route: &Route) -> Result<(), String> {
             .iter()
             .position(|r| r == &e.resource)
             .ok_or("unknown exposure resource")?;
-        let pickups = loading_intervals(p, route, j, d)?;
+        let mut pickups = initial_intervals(&p.jobs[j], d, start);
+        let mut quantity = pickups.last().map_or(0., |x| x.1);
+        for &(activity, visit, distance) in &events {
+            let amount = p.jobs[j].activities[activity].load_change[d];
+            if amount > EPS {
+                pickups.push((quantity, quantity + amount, visit.service_start_s, distance));
+                quantity += amount;
+            }
+        }
         let mut delivered = 0.;
-        let mut distance = 0.;
-        let mut step = 0;
-        for visit in &route.visits {
-            distance += visit.distance_from_previous_m;
-            if visit.kind != "activity" {
-                continue;
-            }
-            let stop = *route.stops.get(step).ok_or("missing exposure activity")?;
-            step += 1;
-            if stop.job != j {
-                continue;
-            }
-            let amount = -p.jobs[j].activities[stop.activity].load_change[d];
+        for (activity, visit, distance) in events {
+            let amount = -p.jobs[j].activities[activity].load_change[d];
             if amount <= EPS {
                 continue;
             }
@@ -265,27 +284,13 @@ fn loading_intervals(
     d: usize,
 ) -> Result<Vec<(f64, f64, f64, f64)>, String> {
     let job = &p.jobs[j];
-    let mut intervals = Vec::new();
-    let mut quantity = 0.;
     let start = route
         .visits
         .first()
         .ok_or("missing cargo route start")?
         .departure_s;
-    if let Some(carry) = job.cargo_exposure.as_ref().and_then(|e| e.carry.as_ref()) {
-        for c in &carry.cohorts {
-            intervals.push((
-                quantity,
-                quantity + c.quantity,
-                c.loaded_at_s,
-                -c.distance_m,
-            ));
-            quantity += c.quantity;
-        }
-    } else if job.initial(d) > EPS {
-        quantity = job.initial(d);
-        intervals.push((0., quantity, start, 0.));
-    }
+    let mut intervals = initial_intervals(job, d, start);
+    let mut quantity = intervals.last().map_or(0., |x| x.1);
     let mut distance = 0.;
     let mut step = 0;
     for visit in &route.visits {
@@ -307,6 +312,26 @@ fn loading_intervals(
         }
     }
     Ok(intervals)
+}
+
+fn initial_intervals(job: &Job, d: usize, start: f64) -> Vec<(f64, f64, f64, f64)> {
+    let mut intervals = Vec::new();
+    let mut quantity = 0.;
+    if let Some(carry) = job.cargo_exposure.as_ref().and_then(|e| e.carry.as_ref()) {
+        for c in &carry.cohorts {
+            intervals.push((
+                quantity,
+                quantity + c.quantity,
+                c.loaded_at_s,
+                -c.distance_m,
+            ));
+            quantity += c.quantity;
+        }
+    } else if job.initial(d) > EPS {
+        quantity = job.initial(d);
+        intervals.push((0., quantity, start, 0.));
+    }
+    intervals
 }
 
 /// Cohorts unloaded at one endpoint, for a cross-vehicle transfer replay.

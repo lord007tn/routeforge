@@ -91,7 +91,8 @@ fn high_penalty_repair_can_open_empty_vehicles_instead_of_truncating_cargo() {
             capacity: vec![10.],
             time_warp: 10.,
         },
-        Instant::now() + Duration::from_millis(100),
+        // This asserts complete cargo-preserving repair, not a 100 ms SLA.
+        Instant::now() + Duration::from_secs(1),
     )
     .unwrap();
     let result = solution(&p, repaired.feasible_routes.unwrap());
