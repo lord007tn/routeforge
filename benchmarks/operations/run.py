@@ -82,6 +82,7 @@ def run(args):
         problem = generate(args.jobs, args.trucks, seed, args.budget_ms)
         problem["config"]["parallelism"] = args.parallelism
         problem["config"]["max_iterations"] = args.max_iterations
+        distinct_coordinates = len({tuple(p) for p in problem["travel"]["coordinates_m"]})
         generation_wall_s = time.monotonic() - generation_start
         if args.max_stops is not None:
             if args.max_stops < 1:
@@ -135,6 +136,7 @@ def run(args):
             row = {"seed": seed, "case": case, "jobs": len(problem["jobs"]),
                 "activities": sum(len(j["activities"]) for j in problem["jobs"]),
                 "trucks": args.trucks, "locations": len(problem["locations"]), "input_sha256": digest,
+                "distinct_coordinates": distinct_coordinates,
                 "verified": False, "outcome": "not_run", "served_jobs": None, "unassigned": None,
                 "dispatchable": None, "complete": False, "wall_s": None, "peak_rss_kib": None,
                 "generation_wall_s": generation_wall_s,

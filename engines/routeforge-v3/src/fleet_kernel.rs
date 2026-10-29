@@ -3203,18 +3203,12 @@ impl<'a> Search<'a> {
             }
             self.buf = buf;
         }
-        // A large fixed vehicle cost ranks every empty vehicle's positions
-        // behind those on used routes. When every tried position fails and
-        // none of them opened a vehicle, try the cheapest positions of a few
-        // empty vehicles before giving up. Required work gets these attempts
-        // regardless of its opening cost: a cheap occupied-route screen may
-        // fail full replay (for example on existing cargo exposure). Optional
-        // work keeps the `dear_to_open` heuristic. A regional fleet with fixed costs left a
-        // third of its work unassigned that empty vehicles could serve. Where
-        // the fixed cost is small next to driving costs, untried empty
-        // vehicles are simply poor options: opening them for hard jobs left
-        // about 20% more work unassigned on the 100k fleet request (24 Oct).
-        // Exact-scheduler vehicles are too slow here.
+        // Cheap positions on occupied routes can all fail full replay, for
+        // example on existing cargo exposure. Before giving up on required
+        // work, also replay a few empty vehicles regardless of opening cost.
+        // Optional work retains the dear-to-open heuristic, which improved
+        // coverage in the earlier 100k experiment. Exact-only routes retain
+        // the ordinary bounded candidate search.
         if best.is_none() && !tried_empty {
             let mut empty: Vec<usize> = (0..cands.len())
                 .filter(|&n| {

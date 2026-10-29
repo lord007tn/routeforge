@@ -337,107 +337,6 @@ fn copied_shared_bytes(p: &Problem) -> usize {
     locations.saturating_add(travel)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn compact_oracle_preserves_facilities_history_arcs_and_warm_visit_identity() {
-        let p: Problem = serde_json::from_value(json!({
-            "locations":(0..16).map(|i|format!("loc-{i}")).collect::<Vec<_>>(),"resources":["kg"],
-            "travel":{"kind":"synthetic_euclidean","coordinates_m":(0..16).map(|i|[100. * i as f64,0.]).collect::<Vec<_>>(),"speed_mps":100.},
-            "vehicles":[
-                {"id":"excluded","start":0,"end":0,"capacity":[1.],"shift":{"start_s":0.,"end_s":10000.}},
-                {"id":"kept","start":1,"end":3,"capacity":[1.],"visited_locations":[9],"max_places":20,"shift":{"start_s":0.,"end_s":10000.}}
-            ],
-            "jobs":[
-                {"id":"excluded-job","activities":[{"id":"visit","kind":"visit","load_change":[0.],"places":[{"location":2,"windows":[{"start_s":0.,"end_s":10000.}]}]}]},
-                {"id":"kept-job","activities":[{"id":"visit","kind":"visit","load_change":[0.],"places":[{"location":4,"windows":[{"start_s":0.,"end_s":10000.}]},{"location":6,"windows":[{"start_s":0.,"end_s":10000.}]}]}]}
-            ],"required_job_ids":["kept-job"],
-            "fuel_stations":[{"id":"station","location":5,"litres_per_second":1.,"windows":[{"start_s":0.,"end_s":10000.}]}],
-            "rest_areas":[{"id":"rest","location":7}],
-            "conditions":[{"kind":"traffic","arc":[13,15],"start_s":0.,"end_s":10000.,"duration_multiplier":2.}],
-            "driver_policy":{"drivers":[
-                {"id":"d0","working_windows":[{"start_s":0.,"end_s":10000.}]},
-                {"id":"d1","working_windows":[{"start_s":0.,"end_s":10000.}]},
-                {"id":"relief","working_windows":[{"start_s":0.,"end_s":10000.}]}
-            ],"assignments":[
-                {"vehicle_id":"excluded","initial_driver_id":"d0"},
-                {"vehicle_id":"kept","initial_driver_id":"d1","handovers":[{"id":"swap","to_driver_id":"relief","location":11,
-                    "window":{"start_s":100.,"end_s":1000.},"buffer_s":10.,"replacement_ready_at_s":100.}]}
-            ]}
-        })).unwrap();
-        p.validate().unwrap();
-        let group = Component {
-            jobs: vec![1],
-            vehicles: vec![1],
-        };
-        let (local, locations) = derive(&p, &group, 1000);
-        local.validate().unwrap();
-        assert_eq!(locations, vec![1, 3, 4, 5, 6, 7, 9, 11, 13, 15]);
-        let vehicle = &local.vehicles[0];
-        assert_eq!(
-            (vehicle.start, vehicle.end, &vehicle.visited_locations),
-            (0, 1, &vec![6])
-        );
-        assert_eq!(local.fuel_stations[0].location, 3);
-        assert_eq!(local.rest_areas[0].location, 5);
-        assert_eq!(local.driver_policy.assignments[0].handovers[0].location, 7);
-        assert_eq!(local.conditions[0].arc, Some([8, 9]));
-        assert_eq!(local.jobs[0].activities[0].places[1].location, 4);
-        let original = crate::schedule::schedule(
-            &p,
-            &Network::new(&p),
-            1,
-            &[StopRef {
-                job: 1,
-                activity: 0,
-            }],
-            None,
-        )
-        .unwrap();
-        let retimed = crate::schedule::schedule(
-            &local,
-            &Network::new(&local),
-            0,
-            &[StopRef {
-                job: 0,
-                activity: 0,
-            }],
-            None,
-        )
-        .unwrap();
-        assert_eq!(original.distance_m, retimed.distance_m);
-        assert_eq!(original.duration_s, retimed.duration_s);
-        let state = State {
-            routes: vec![empty_route("excluded"), original],
-            unassigned: vec![0],
-        };
-        let hint = seed_fragment(&p, &group, &state, &locations).unwrap();
-        assert_eq!(
-            hint.routes[0]
-                .visits
-                .iter()
-                .map(|v| v.location)
-                .collect::<Vec<_>>(),
-            vec![0, 2, 1]
-        );
-
-        let mut reload = p.clone();
-        reload.driver_policy.assignments[1].handovers.clear();
-        reload.vehicles[1].reload = Some(Reload {
-            location: Some(12),
-            service_s: 1.,
-            max_trips: Some(2),
-        });
-        let (local, _) = derive(&reload, &group, 1000);
-        local.validate().unwrap();
-        let depot = local.vehicles[0].reload.as_ref().unwrap().location.unwrap();
-        assert_eq!(local.locations[depot], "loc-12");
-    }
-}
-
 fn replay(p: &Problem, state: &mut State) -> Option<()> {
     let full = state.unassigned.is_empty();
     let routes: Vec<_> = std::mem::take(&mut state.routes)
@@ -1006,4 +905,103 @@ pub(super) fn solve(
         evaluations,
         workers,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn compact_oracle_preserves_facilities_history_arcs_and_warm_visit_identity() {
+        let p: Problem = serde_json::from_value(json!({
+            "locations":(0..16).map(|i|format!("loc-{i}")).collect::<Vec<_>>(),"resources":["kg"],
+            "travel":{"kind":"synthetic_euclidean","coordinates_m":(0..16).map(|i|[100. * i as f64,0.]).collect::<Vec<_>>(),"speed_mps":100.},
+            "vehicles":[
+                {"id":"excluded","start":0,"end":0,"capacity":[1.],"shift":{"start_s":0.,"end_s":10000.}},
+                {"id":"kept","start":1,"end":3,"capacity":[1.],"visited_locations":[9],"max_places":20,"shift":{"start_s":0.,"end_s":10000.}}
+            ],
+            "jobs":[
+                {"id":"excluded-job","activities":[{"id":"visit","kind":"visit","load_change":[0.],"places":[{"location":2,"windows":[{"start_s":0.,"end_s":10000.}]}]}]},
+                {"id":"kept-job","activities":[{"id":"visit","kind":"visit","load_change":[0.],"places":[{"location":4,"windows":[{"start_s":0.,"end_s":10000.}]},{"location":6,"windows":[{"start_s":0.,"end_s":10000.}]}]}]}
+            ],"required_job_ids":["kept-job"],
+            "fuel_stations":[{"id":"station","location":5,"litres_per_second":1.,"windows":[{"start_s":0.,"end_s":10000.}]}],
+            "rest_areas":[{"id":"rest","location":7}],
+            "conditions":[{"kind":"traffic","arc":[13,15],"start_s":0.,"end_s":10000.,"duration_multiplier":2.}],
+            "driver_policy":{"drivers":[
+                {"id":"d0","working_windows":[{"start_s":0.,"end_s":10000.}]},
+                {"id":"d1","working_windows":[{"start_s":0.,"end_s":10000.}]},
+                {"id":"relief","working_windows":[{"start_s":0.,"end_s":10000.}]}
+            ],"assignments":[
+                {"vehicle_id":"excluded","initial_driver_id":"d0"},
+                {"vehicle_id":"kept","initial_driver_id":"d1","handovers":[{"id":"swap","to_driver_id":"relief","location":11,
+                    "window":{"start_s":100.,"end_s":1000.},"buffer_s":10.,"replacement_ready_at_s":100.}]}
+            ]}
+        })).unwrap();
+        p.validate().unwrap();
+        let group = Component {
+            jobs: vec![1],
+            vehicles: vec![1],
+        };
+        let (local, locations) = derive(&p, &group, 1000);
+        local.validate().unwrap();
+        assert_eq!(locations, vec![1, 3, 4, 5, 6, 7, 9, 11, 13, 15]);
+        let vehicle = &local.vehicles[0];
+        assert_eq!((vehicle.start, vehicle.end), (0, 1));
+        assert_eq!(vehicle.visited_locations, vec![6]);
+        assert_eq!(local.fuel_stations[0].location, 3);
+        assert_eq!(local.rest_areas[0].location, 5);
+        assert_eq!(local.driver_policy.assignments[0].handovers[0].location, 7);
+        assert_eq!(local.conditions[0].arc, Some([8, 9]));
+        assert_eq!(local.jobs[0].activities[0].places[1].location, 4);
+        let original = crate::schedule::schedule(
+            &p,
+            &Network::new(&p),
+            1,
+            &[StopRef {
+                job: 1,
+                activity: 0,
+            }],
+            None,
+        )
+        .unwrap();
+        let retimed = crate::schedule::schedule(
+            &local,
+            &Network::new(&local),
+            0,
+            &[StopRef {
+                job: 0,
+                activity: 0,
+            }],
+            None,
+        )
+        .unwrap();
+        assert_eq!(original.distance_m, retimed.distance_m);
+        assert_eq!(original.duration_s, retimed.duration_s);
+        let state = State {
+            routes: vec![empty_route("excluded"), original],
+            unassigned: vec![0],
+        };
+        let hint = seed_fragment(&p, &group, &state, &locations).unwrap();
+        assert_eq!(
+            hint.routes[0]
+                .visits
+                .iter()
+                .map(|v| v.location)
+                .collect::<Vec<_>>(),
+            vec![0, 2, 1]
+        );
+
+        let mut reload = p.clone();
+        reload.driver_policy.assignments[1].handovers.clear();
+        reload.vehicles[1].reload = Some(Reload {
+            location: Some(12),
+            service_s: 1.,
+            max_trips: Some(2),
+        });
+        let (local, _) = derive(&reload, &group, 1000);
+        local.validate().unwrap();
+        let depot = local.vehicles[0].reload.as_ref().unwrap().location.unwrap();
+        assert_eq!(local.locations[depot], "loc-12");
+    }
 }
