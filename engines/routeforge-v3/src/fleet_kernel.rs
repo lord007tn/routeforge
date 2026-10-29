@@ -1216,29 +1216,26 @@ impl<'a> Ctx<'a> {
         let f = vehicle.fuel.as_ref()?;
         let veh = &self.vehs[v];
         let idle = f.idle_litres_per_hour / 3600.;
-        let mut stations: Vec<(f64, usize)> = self
+        let mut stations: Vec<_> = self
             .net
             .stations(v)
             .iter()
-            .map(|&s| {
+            .filter_map(|&s| {
                 let at = self.p.fuel_stations[s].location;
-                (self.dist(from, at) + self.dist(at, to), s)
+                let (leg, dep) = self.travel(v, from, at, t, load)?;
+                let fuel = fuel - idle * (dep - t).max(0.) - leg.fuel_l;
+                // Unreachable low-detour stations must not exhaust the
+                // candidate allowance before a reachable station is examined.
+                (fuel + EPS >= f.reserve_l && leg.arrival_s <= vehicle.shift.end_s + EPS)
+                    .then(|| (self.dist(from, at) + self.dist(at, to), s, leg, dep, fuel))
             })
             .collect();
         stations.sort_by(|a, b| a.0.total_cmp(&b.0));
         stations.truncate(self.p.config.fuel_station_candidates.max(1));
         let mut best: Option<Refuel> = None;
-        for &(_, s) in &stations {
+        for &(_, s, leg1, dep1, fuel1) in &stations {
             let station = &self.p.fuel_stations[s];
-            let Some((leg1, dep1)) = self.travel(v, from, station.location, t, load) else {
-                continue;
-            };
-            let wait1 = if dep1 > t + EPS { dep1 - t } else { 0. };
-            let fuel1 = fuel - idle * wait1 - leg1.fuel_l;
             let arrival = leg1.arrival_s;
-            if fuel1 + EPS < f.reserve_l || arrival > vehicle.shift.end_s + EPS {
-                continue;
-            }
             let mut slot: Option<(f64, f64, f64)> = None;
             for w in &station.windows {
                 let earliest = arrival.max(w.start_s);
@@ -3825,6 +3822,19 @@ impl<'a> Search<'a> {
         }
         let mut count = order.len();
         if self.ctx.eval(0, &sequence, &mut self.sc).is_none() {
+            if self.diag {
+                let mut visits = Vec::new();
+                let result = self
+                    .ctx
+                    .timed(0, &sequence, &mut self.sc, None, Some(&mut visits));
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"event":"single_route_block_failure",
+                        "reason":format!("{:?}", result.err()),
+                        "requested_stops":sequence.len(),"emitted_visits":visits.len(),
+                        "last_visit":visits.last()})
+                );
+            }
             // Prefix feasibility need not be monotone for every routing model.
             // This is a bounded way to retain one timed prefix, never a proof
             // that remaining work is impossible or that the prefix is largest.
@@ -5960,6 +5970,60 @@ pub(super) fn retime(p: &Problem, v: usize, stops: &[StopRef], places: &[usize])
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn unreachable_low_detour_stations_do_not_hide_a_reachable_refuel() {
+        let points: Vec<_> = [[0., 0.], [10000., 0.]]
+            .into_iter()
+            .chain((1..=6).map(|i| [1000. * i as f64, 0.]))
+            .chain([[0., 400.]])
+            .collect();
+        let p: Problem = serde_json::from_value(json!({
+            "locations":(0..points.len()).map(|i|format!("p{i}")).collect::<Vec<_>>(),
+            "resources":["kg"],"travel":{"kind":"synthetic_euclidean","coordinates_m":points,"speed_mps":10.},
+            "vehicles":[{"id":"v","start":0,"end":0,"capacity":[1.],"shift":{"start_s":0.,"end_s":10000.},
+                "fuel":{"tank_l":30.,"initial_l":1.5,"reserve_l":1.,"litres_per_km":1.}}],
+            "jobs":[{"id":"required","activities":[{"id":"visit","kind":"visit","load_change":[0.],
+                "places":[{"location":1,"service_s":30.,"windows":[{"start_s":0.,"end_s":10000.}]}]}]}],
+            "required_job_ids":["required"],
+            "fuel_stations":(2..9).map(|i|json!({"id":format!("s{i}"),"location":i,"litres_per_second":1.,
+                "windows":[{"start_s":0.,"end_s":10000.}]})).collect::<Vec<_>>(),
+            "config":{"fuel_station_candidates":6}
+        })).unwrap();
+        p.validate().unwrap();
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let mut ctx = Ctx::new(&p, &eligible, vec![false]);
+        let mut scratch = Scratch::new(1, p.locations.len());
+        let route = ctx
+            .emit(
+                0,
+                &[Stop {
+                    job: 0,
+                    act: 0,
+                    place: 0,
+                }],
+                &mut scratch,
+            )
+            .unwrap();
+        assert_eq!(route.stops.len(), 1);
+        assert_eq!(
+            route
+                .visits
+                .iter()
+                .find(|v| v.kind == "refuel")
+                .unwrap()
+                .station_id
+                .as_deref(),
+            Some("s8")
+        );
+        assert!(
+            route
+                .visits
+                .iter()
+                .all(|v| v.fuel_after_l.is_some_and(|f| f >= 1. - EPS))
+        );
+        verify_routes(&p, &[route]).unwrap();
+    }
 
     #[test]
     fn insertion_after_65535_stops_preserves_its_position_and_service_windows() {
