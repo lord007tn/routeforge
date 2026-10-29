@@ -97,7 +97,8 @@ measured solve/replan process wall time. Fixture generation is recorded separate
 input serialization is outside that solve time. Fresh validation is also separate.
 `input_write_wall_s` includes serialization and hashing. `pipeline_wall_s` runs
 from the case revision through serialization, solving, replay and output accounting;
-seed fixture generation is outside it. Linux `supervisor_peak_rss_kib` is the
+seed fixture generation, the final input-integrity rehash and receipt writing are
+outside it. Linux `supervisor_peak_rss_kib` is the
 cumulative Python supervisor peak for that rung, separate from the solver's peak.
 Those two peaks can occur at different times; their sum is not measured live RSS.
 The runner exits unsuccessfully for partial or nondispatchable results even when

@@ -395,7 +395,11 @@ pub(super) fn partition(
         // Up to ~50k jobs one kernel over the whole problem led on road networks
         // (24 Oct ladder); synthetic 121k jobs needed parts.
         .unwrap_or(60_000);
-    if p.config.parallelism < 2 || p.jobs.len() < min_jobs.max(2) || Instant::now() >= deadline {
+    if p.config.parallelism < 2
+        || p.vehicles.len() < 2
+        || p.jobs.len() < min_jobs.max(2)
+        || Instant::now() >= deadline
+    {
         return None;
     }
     let net = Network::new(p);
