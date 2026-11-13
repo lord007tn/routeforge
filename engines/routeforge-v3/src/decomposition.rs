@@ -389,12 +389,18 @@ pub(super) fn partition(
     deadline: Instant,
     round: usize,
 ) -> Option<Outcome> {
+    // Planar requests that search (13 Nov, mixed fleets of 1,000 to 25,000
+    // jobs, 16 workers): parts of about 500 jobs led one kernel from 2,000
+    // jobs up by 1 to 4% in equal time, and did not at 1,000 jobs.
+    let planar_search =
+        p.config.max_iterations > 0 && matches!(p.travel, TravelData::SyntheticEuclidean { .. });
     let min_jobs = std::env::var("ROUTEFORGE_PARTITION_MIN_JOBS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         // Up to ~50k jobs one kernel over the whole problem led on road networks
-        // (24 Oct ladder); synthetic 121k jobs needed parts.
-        .unwrap_or(60_000);
+        // (24 Oct ladder); synthetic 121k jobs needed parts. Construction-only
+        // requests keep that threshold too.
+        .unwrap_or(if planar_search { 2_000 } else { 60_000 });
     if p.config.parallelism < 2
         || p.vehicles.len() < 2
         || p.jobs.len() < min_jobs.max(2)
@@ -425,6 +431,7 @@ pub(super) fn partition(
     let parts = p
         .config
         .parallelism
+        .min((p.jobs.len() / 500).max(2))
         .max(p.jobs.len().div_ceil(8192))
         .min(128);
     let chunk = (p.jobs.len() / (3 * parts)).max(1);
@@ -724,7 +731,10 @@ pub(super) fn partition(
                     };
                     crate::transfers::KERNEL_TRANSFERS.with(|x| *x.borrow_mut() = local);
                     super::fleet_kernel::FORCE_PURE.with(|f| f.set(true));
+                    // A later round continues the search of the round before.
+                    super::fleet_kernel::WARM_START.with(|w| w.set(round > 0));
                     let solved = solve_seeded(&derived, hint.as_ref());
+                    super::fleet_kernel::WARM_START.with(|w| w.set(false));
                     super::fleet_kernel::FORCE_PURE.with(|f| f.set(false));
                     crate::transfers::KERNEL_TRANSFERS.with(|x| x.borrow_mut().clear());
                     let mut solution = solved?;

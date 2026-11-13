@@ -3405,6 +3405,7 @@ pub(crate) fn solve_uncoupled(
             }
             Some(o) => {
                 workers = o.workers;
+                fleet_kernel::WARM_START.with(|w| w.set(true));
                 let result = fleet_kernel::solve(
                     p,
                     &eligible,
@@ -3412,6 +3413,7 @@ pub(crate) fn solve_uncoupled(
                     search_deadline,
                     p.config.seed,
                 );
+                fleet_kernel::WARM_START.with(|w| w.set(false));
                 vec![(
                     result.state,
                     result.iterations + o.iterations,

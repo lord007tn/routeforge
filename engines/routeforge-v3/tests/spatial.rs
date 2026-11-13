@@ -1,6 +1,6 @@
 #[path = "../src/spatial.rs"]
 mod spatial;
-use spatial::{ActiveIndex, KdTree};
+use spatial::{ActiveIndex, Grid, KdTree};
 fn reference(points: &[[f64; 2]], q: [f64; 2], exclude: Option<usize>, k: usize) -> Vec<usize> {
     let mut x: Vec<_> = (0..points.len()).filter(|&i| exclude != Some(i)).collect();
     let distance = |i: usize| {
@@ -147,4 +147,47 @@ fn rounded_deletion_matches_full_scan_both_index_tie_policies() {
             q = points[expected];
         }
     }
+}
+
+#[test]
+fn grid_rings_visit_every_point_once_and_never_skip_a_nearer_cell() {
+    let mut rng = 20261113u64;
+    let mut random = || {
+        rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (rng >> 33) as f64 / (1u64 << 31) as f64
+    };
+    // A square, a thin strip, a line and a single repeated point.
+    for (w, h) in [(1000., 1000.), (100000., 3.), (500., 0.), (0., 0.)] {
+        let points: Vec<[f64; 2]> = (0..2000)
+            .map(|_| [random() * w - 7., random() * h + 11.])
+            .collect();
+        let grid = Grid::new(&points, 2).unwrap();
+        assert!(grid.cells() <= (4 * points.len()).max(16));
+        assert!(points.iter().all(|p| grid.index(*p) < grid.cells()));
+        for query in [points[17], [-1e9, 1e9], [w / 2., h / 2.]] {
+            let cell = grid.cell(query);
+            let mut seen = vec![0u32; points.len()];
+            let mut radius = 0;
+            loop {
+                let mut nearest = f64::INFINITY;
+                let inside = grid.ring(cell, radius, |i| {
+                    seen[i as usize] += 1;
+                    let p = points[i as usize];
+                    nearest = nearest.min((p[0] - query[0]).hypot(p[1] - query[1]));
+                });
+                if !inside {
+                    break;
+                }
+                // A query inside the grid: every point of ring r is at least
+                // r - 1 whole cells away.
+                if query == points[17] && radius > 0 {
+                    assert!(nearest + 1e-6 >= (radius as f64 - 1.) * grid.side());
+                }
+                radius += 1;
+            }
+            assert!(seen.iter().all(|&n| n == 1), "every point exactly once");
+        }
+    }
+    assert!(Grid::new(&[], 2).is_none());
+    assert!(Grid::new(&[[f64::NAN, 0.]], 2).is_none());
 }
