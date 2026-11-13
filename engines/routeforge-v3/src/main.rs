@@ -154,6 +154,7 @@ fn run() -> Result<(), Error> {
                     "used_passenger_vehicles":passengers,"used_hybrid_vehicles":hybrid,
                     "served_activities":solution.routes.iter().map(|r|r.stops.len()).sum::<usize>(),
                     "solver_elapsed_ms":solution.statistics.elapsed_ms,"distance_m":solution.total_distance_m,
+                    "objective_cost":solution.objective_cost,
                     "duration_s":solution.total_duration_s})
                 );
             } else {

@@ -388,6 +388,7 @@ pub(super) fn partition(
     incumbent: Option<&State>,
     deadline: Instant,
     round: usize,
+    warm: bool,
 ) -> Option<Outcome> {
     // Planar requests that search (13 Nov, mixed fleets of 1,000 to 25,000
     // jobs, 16 workers): parts of about 500 jobs led one kernel from 2,000
@@ -731,8 +732,8 @@ pub(super) fn partition(
                     };
                     crate::transfers::KERNEL_TRANSFERS.with(|x| *x.borrow_mut() = local);
                     super::fleet_kernel::FORCE_PURE.with(|f| f.set(true));
-                    // A later round continues the search of the round before.
-                    super::fleet_kernel::WARM_START.with(|w| w.set(round > 0));
+                    // A later round, or a caller's plan, continues a search.
+                    super::fleet_kernel::WARM_START.with(|w| w.set(warm));
                     let solved = solve_seeded(&derived, hint.as_ref());
                     super::fleet_kernel::WARM_START.with(|w| w.set(false));
                     super::fleet_kernel::FORCE_PURE.with(|f| f.set(false));

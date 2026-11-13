@@ -366,8 +366,9 @@ fn job_supported(job: &Job) -> bool {
 thread_local! {
     /// Partition workers run the pure kernel on their part whatever its size.
     pub(super) static FORCE_PURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// The supplied plan is the result of an earlier kernel search (a later
-    /// partition round, or the pass over merged parts).
+    /// The supplied plan is the result of an earlier search: a later
+    /// partition round, the pass over merged parts, or a caller's previous
+    /// plan.
     pub(super) static WARM_START: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -382,9 +383,12 @@ pub(super) enum Mode {
 /// `ROUTEFORGE_KERNEL`: `1` pure, `hybrid`, or `auto`. Auto uses hybrid up to
 /// 15,000 jobs and the pure kernel above, or when at least 5% of activities
 /// have alternative places, which the path-cover construction handles poorly.
-/// Both thresholds come from the 24 Oct serial benchmarks: hybrid led at 12,128
-/// jobs and pure at 24,253; with alternatives on about 10% of activities pure
-/// led at 4,853 and 12,128 jobs.
+/// Both thresholds come from the 24 Oct serial benchmarks on road matrices:
+/// hybrid led at 12,128 jobs and pure at 24,253; with alternatives on about
+/// 10% of activities pure led at 4,853 and 12,128 jobs. Planar requests that
+/// the kernel indexes (`NEAR_INDEX_JOBS`) are pure as well: on the mixed
+/// fleets of 13 Nov it cost 1 to 16% less than hybrid from 2,000 to 12,500
+/// jobs, on one worker and on sixteen.
 pub(super) fn mode(p: &Problem) -> Option<Mode> {
     // Reloads and rest areas are planned by the kernel only.
     if FORCE_PURE.with(|f| f.get()) || p.has_reloads() || !p.rest_areas.is_empty() {
@@ -402,7 +406,9 @@ pub(super) fn mode(p: &Problem) -> Option<Mode> {
                     (n + 1, k + usize::from(a.places.len() > 1))
                 });
             let alternatives = alternative * 20 >= all.max(1);
-            Some(if p.jobs.len() <= 15_000 && !alternatives {
+            let indexed = p.jobs.len() >= NEAR_INDEX_JOBS
+                && matches!(p.travel, TravelData::SyntheticEuclidean { .. });
+            Some(if p.jobs.len() <= 15_000 && !alternatives && !indexed {
                 Mode::Hybrid
             } else {
                 Mode::Pure
@@ -5240,6 +5246,7 @@ impl<'a> Search<'a> {
         // A complete plan that an earlier annealing already cooled restarts
         // at a fifth of that: on the partitioned mixed fleets of 13 Nov (10k to
         // 50k stops) later rounds cost about 1% less than from a full restart.
+        // A plan with unassigned work keeps the full temperature to repair it.
         let complete = !self.plan.owner.contains(&NONE);
         let (t0, tf) = (
             if self.warm && complete { 0.2 } else { 1.0 } * avg,

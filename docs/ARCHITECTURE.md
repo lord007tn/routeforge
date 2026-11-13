@@ -21,7 +21,7 @@ request ─▶ validate ─▶ eligibility ─▶ decompose / partition ─▶ c
 | Fleet kernel | `fleet_kernel` | Allocation-free route replay (about 1 µs per route; a lean replay for plain routes) with native fuel, places, rest rules, rest areas and multi-trip reloads; construction, string-removal ruin and recreate with simulated annealing, a granular local search after every recreate (relocate, swap, 2-opt*, relocation within routes; SWAP* on the final plan), ejection repair |
 | Scheduler-path search | `solver`, `coverage_backbone`, `component_rebuild`, `pickup_matching`, `rich_descent`, ... | Path-cover construction, insertion repair and ALNS on top of the exact scheduler |
 | Specialised backends | `static_search`, `split_population`, `penalized_population`, `dynamic_memetic`, `road_memetic`, `localized_cvrp`, `route_pool`, `savings`, `exact` | Faster methods for restricted static profiles; each declines any problem with advanced constraints |
-| Scale | `decomposition`, `spatial` | Independent components in parallel; spatial partitions with moved borders for 250k–1M stops |
+| Scale | `decomposition`, `spatial` | Independent components in parallel; spatial partitions with moved borders (planar requests that search: from 2,000 jobs; otherwise from 60,000); a bucket grid over job anchors and route stops so the kernel finds related jobs and nearby routes without reading the whole fleet |
 | Live operations | `dynamic`, `session` | Observed state (positions, custody, accepted prefixes, completed history) compiled into a residual problem; transactional JSONL session |
 | Verification | `verify` | Replays every route from the request alone and rejects any violation |
 
@@ -32,8 +32,8 @@ request ─▶ validate ─▶ eligibility ─▶ decompose / partition ─▶ c
 * unset: the **scheduler path**, where every candidate route is timed by the beam
   scheduler. It is the reference for exotic combinations;
 * `auto`: the **fleet kernel**, with path-cover construction up to 15,000 jobs
-  (`hybrid`) and kernel construction above, or when many activities have
-  alternative places (`1`, pure).
+  (`hybrid`) and kernel construction above, when many activities have
+  alternative places, or on planar requests of 2,000 jobs or more (`1`, pure).
 
 The kernel replays routes in its own allocation-free simulator. Routes it cannot
 time natively (pending driver handovers; fuel together with rest rules) fall back

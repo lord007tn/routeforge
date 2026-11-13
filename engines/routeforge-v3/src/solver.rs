@@ -3341,6 +3341,10 @@ pub(crate) fn solve_uncoupled(
     };
     let kernel =
         fleet_kernel::mode(p) == Some(fleet_kernel::Mode::Pure) && fleet_kernel::supported(p);
+    // A caller's previous plan is an annealed plan too: restarting cooler
+    // moved 40 to 60% fewer jobs to another vehicle per event on the 10k-stop
+    // revisions of 13 Nov, at slightly lower distance and equal coverage.
+    let warm_seed = seed.is_some();
     // Independent compatibility components are solved in parallel; with the
     // kernel enabled each derived component runs the kernel itself.
     let decomposed = decomposition::solve(p, &eligible, incumbent.as_ref(), deadline);
@@ -3357,6 +3361,7 @@ pub(crate) fn solve_uncoupled(
             incumbent.as_ref(),
             base + total.mul_f64(0.45),
             0,
+            warm_seed,
         );
         match first {
             Some(o) if p.config.max_iterations == 0 && o.state.unassigned.is_empty() => Some(o),
@@ -3367,6 +3372,7 @@ pub(crate) fn solve_uncoupled(
                     Some(&o.state),
                     base + total.mul_f64(0.75),
                     1,
+                    true,
                 );
                 Some(match second {
                     Some(mut s) if s.state.compare(&o.state, p) != Ordering::Greater => {
@@ -3382,15 +3388,19 @@ pub(crate) fn solve_uncoupled(
     } else {
         None
     };
+    // Time the kernel keeps back from its search for publication.
+    let mut reserved_ms = 0u128;
     let results = if let Some(result) = decomposed {
         workers = result.workers;
         vec![(result.state, result.iterations, result.evaluations)]
     } else if kernel {
         // Leave room for publication and independent verification, which grow
-        // with the plan size.
-        let margin = Duration::from_millis(
-            (p.config.time_limit_ms / 50).clamp(50, 500) + p.jobs.len() as u64 / 200,
-        );
+        // with the plan size: the kernel times and replays every route, then
+        // the verifier replays the plan again. Together they took 24 to 37 us
+        // per paired job on the mixed fleets of 13 Nov (50k to 500k jobs).
+        let margin = Duration::from_millis((p.config.time_limit_ms / 50).clamp(50, 500))
+            + Duration::from_micros(32 * p.jobs.len() as u64);
+        reserved_ms = margin.as_millis();
         let search_deadline = deadline.checked_sub(margin).unwrap_or(deadline);
         // Re-timing every merged route costs about 15 us per job; without time
         // for that the verified parts are published as merged.
@@ -3421,6 +3431,7 @@ pub(crate) fn solve_uncoupled(
                 )]
             }
             None => {
+                fleet_kernel::WARM_START.with(|w| w.set(warm_seed));
                 let result = fleet_kernel::solve(
                     p,
                     &eligible,
@@ -3428,6 +3439,7 @@ pub(crate) fn solve_uncoupled(
                     search_deadline,
                     p.config.seed,
                 );
+                fleet_kernel::WARM_START.with(|w| w.set(false));
                 vec![(result.state, result.iterations, result.evaluations)]
             }
         }
@@ -3523,7 +3535,9 @@ pub(crate) fn solve_uncoupled(
         dispatchable: missing_required == 0 && (full || p.config.allow_partial),
         termination: if component_search {
             "independent_components"
-        } else if search_elapsed >= p.config.time_limit_ms.saturating_sub(polish_ms(p)) as u128 {
+        } else if search_elapsed + reserved_ms
+            >= p.config.time_limit_ms.saturating_sub(polish_ms(p)) as u128
+        {
             "search_time_limit"
         } else {
             "iteration_limit"
