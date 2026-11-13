@@ -25,6 +25,24 @@ publishes is replayed by an independent verifier that does not trust the search.
 
 ## Results
 
+**Search at scale (13 November 2026)**: on the same requests, budgets and 16
+workers, the indexed fleet kernel lowers verified plan cost against the build
+before it at every size from 10,000 stops up: three seeds each, all 42 plans
+complete and accepted by both builds' verifiers.
+
+| Stops | Budget s | Median cost before | Median cost now | Change by seed |
+|---:|---:|---:|---:|---|
+| 10,000 | 10 | 53,571 | 47,710 | −11.6% to −8.5% |
+| 50,000 | 20 | 313,202 | 227,968 | −27.9% to −24.3% |
+| 100,000 | 30 | 667,055 | 449,903 | −34.0% to −31.9% |
+| 1,000,000 | 180 | 4,536,000 | 4,412,059 | −3.3% to −1.5% |
+
+After a simulated accident and absent drivers at 100,000 stops the replanned
+routes miss 0 and 10 required jobs where the earlier build missed 3,889 and
+6,977; replans also move many more jobs between vehicles. Fictional planar
+fleets on a shared host; road-matrix requests are unchanged.
+[Every run, the event revisions and limits](docs/results/2026-11-13-search/README.md).
+
 **Synthetic construction scale (29 October 2026)**: the three completion profiles
 cover every required stop on all three seeds at each ascending rung from 10
 through one million, with fresh replay.

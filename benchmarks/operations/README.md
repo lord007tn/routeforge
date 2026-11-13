@@ -1,7 +1,11 @@
 # Operational and fleet-size benchmark
 
 Measured outcomes, exact identities and retained failed attempts are in the
-[29 October results](../../docs/results/2026-10-29-million/README.md).
+[29 October results](../../docs/results/2026-10-29-million/README.md). Matched
+before/after search and event-revision runs are in the
+[13 November results](../../docs/results/2026-11-13-search/README.md).
+`validate-summary` reports the verified `objective_cost`, so two builds can be
+compared on cost without decoding their plans.
 
 ## Ascending workload matrix
 

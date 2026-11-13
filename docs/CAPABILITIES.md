@@ -47,7 +47,7 @@ Legend: **✓** native · **◐** partial, or possible with manual modelling (no
 | Replanning vehicles that are between stops | ✓ (virtual travel nodes) | ✗ | ✗ | ✗ |
 | Independent verification of every published plan | ✓ (separate replay) | ✗ | ◐ (plan mode reports violations) | ◐ (feasibility from the same model) |
 | **Scale** | | | | |
-| Parallel decomposition for 100k–1M stops | ✓ (spatial partitions; partial coverage at 1M) | ✗ | ◐ (multi-threaded search) | ✗ |
+| Parallel decomposition for 4k–1M stops | ✓ (spatial partitions on planar requests from 2,000 jobs; complete synthetic coverage through 1M) | ✗ | ◐ (multi-threaded search) | ✗ |
 | **Licence** | MIT | Apache-2.0 | BSD-2-Clause | MIT |
 
 Sources: [OR-Tools routing reference](https://developers.google.com/optimization/routing),

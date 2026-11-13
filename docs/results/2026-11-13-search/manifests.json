@@ -1,0 +1,299 @@
+{
+ "ladder": {
+  "base-1000": {
+   "binary_sha256": "5860e4dc856ad28596f86453fc4551afcc096f0fdbdf7a9aa94b8cfd4b5180c6",
+   "binary_source_revision": "a6948c18f57359fe88a4583510a1ed0b3c8d92e4",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 5000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 610.0,
+   "profile": "balanced-fleet",
+   "rung": 1000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "base-10000": {
+   "binary_sha256": "5860e4dc856ad28596f86453fc4551afcc096f0fdbdf7a9aa94b8cfd4b5180c6",
+   "binary_source_revision": "a6948c18f57359fe88a4583510a1ed0b3c8d92e4",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 10000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 620.0,
+   "profile": "balanced-fleet",
+   "rung": 10000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "base-100000": {
+   "binary_sha256": "5860e4dc856ad28596f86453fc4551afcc096f0fdbdf7a9aa94b8cfd4b5180c6",
+   "binary_source_revision": "a6948c18f57359fe88a4583510a1ed0b3c8d92e4",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 30000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 660.0,
+   "profile": "balanced-fleet",
+   "rung": 100000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "base-1000000": {
+   "binary_sha256": "5860e4dc856ad28596f86453fc4551afcc096f0fdbdf7a9aa94b8cfd4b5180c6",
+   "binary_source_revision": "a6948c18f57359fe88a4583510a1ed0b3c8d92e4",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 180000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 960.0,
+   "profile": "balanced-fleet",
+   "rung": 1000000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "base-25000": {
+   "binary_sha256": "5860e4dc856ad28596f86453fc4551afcc096f0fdbdf7a9aa94b8cfd4b5180c6",
+   "binary_source_revision": "a6948c18f57359fe88a4583510a1ed0b3c8d92e4",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 15000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 630.0,
+   "profile": "balanced-fleet",
+   "rung": 25000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "base-250000": {
+   "binary_sha256": "5860e4dc856ad28596f86453fc4551afcc096f0fdbdf7a9aa94b8cfd4b5180c6",
+   "binary_source_revision": "a6948c18f57359fe88a4583510a1ed0b3c8d92e4",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 60000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 720.0,
+   "profile": "balanced-fleet",
+   "rung": 250000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "base-50000": {
+   "binary_sha256": "5860e4dc856ad28596f86453fc4551afcc096f0fdbdf7a9aa94b8cfd4b5180c6",
+   "binary_source_revision": "a6948c18f57359fe88a4583510a1ed0b3c8d92e4",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 20000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 640.0,
+   "profile": "balanced-fleet",
+   "rung": 50000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "new-1000": {
+   "binary_sha256": "a4bb3ffa0720bc59435e3cf308486e40a1c125adb65fdb3425811b8042b1f394",
+   "binary_source_revision": "7697eec",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 5000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 610.0,
+   "profile": "balanced-fleet",
+   "rung": 1000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "new-10000": {
+   "binary_sha256": "a4bb3ffa0720bc59435e3cf308486e40a1c125adb65fdb3425811b8042b1f394",
+   "binary_source_revision": "7697eec",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 10000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 620.0,
+   "profile": "balanced-fleet",
+   "rung": 10000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "new-100000": {
+   "binary_sha256": "a4bb3ffa0720bc59435e3cf308486e40a1c125adb65fdb3425811b8042b1f394",
+   "binary_source_revision": "7697eec",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 30000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 660.0,
+   "profile": "balanced-fleet",
+   "rung": 100000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "new-1000000": {
+   "binary_sha256": "a4bb3ffa0720bc59435e3cf308486e40a1c125adb65fdb3425811b8042b1f394",
+   "binary_source_revision": "7697eec",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 180000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 960.0,
+   "profile": "balanced-fleet",
+   "rung": 1000000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "new-25000": {
+   "binary_sha256": "a4bb3ffa0720bc59435e3cf308486e40a1c125adb65fdb3425811b8042b1f394",
+   "binary_source_revision": "7697eec",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 15000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 630.0,
+   "profile": "balanced-fleet",
+   "rung": 25000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "new-250000": {
+   "binary_sha256": "a4bb3ffa0720bc59435e3cf308486e40a1c125adb65fdb3425811b8042b1f394",
+   "binary_source_revision": "7697eec",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 60000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 720.0,
+   "profile": "balanced-fleet",
+   "rung": 250000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  },
+  "new-50000": {
+   "binary_sha256": "a4bb3ffa0720bc59435e3cf308486e40a1c125adb65fdb3425811b8042b1f394",
+   "binary_source_revision": "7697eec",
+   "source_revision": "7697eec4c99eccf5e071746664ed0619b0156efc",
+   "source_dirty": false,
+   "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+   "cpu_set": "2-17",
+   "parallelism": 16,
+   "kernel": "1",
+   "budget_ms": 20000,
+   "max_iterations": 1000000,
+   "process_timeout_s": 640.0,
+   "profile": "balanced-fleet",
+   "rung": 50000,
+   "python_version": "3.14.4",
+   "source_files_sha256": {
+    "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
+    "generate.py": "5a8d3dd7fb2963e9ef555866a84945dc118e6497235453932416937817b2f558",
+    "shapes.py": "20468d974104e198b276204ce5a03376470841d7560885438ea9fe621a072b0f"
+   }
+  }
+ },
+ "matched_inputs": true
+}

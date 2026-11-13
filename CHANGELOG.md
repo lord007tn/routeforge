@@ -5,6 +5,39 @@ UTC. Measured results live in [docs/results](docs/results/).
 
 ## Unreleased
 
+### Search at scale
+
+- Index planar requests of 2,000 jobs or more with a bucket grid over job
+  anchors and route stops. The fleet kernel takes related jobs and the 24
+  closest routes with room from rings of that grid, and empty vehicles from
+  per-class lists, instead of ranking every job and scoring every eligible
+  vehicle for each ruin and insertion. Jobs restricted to named vehicles that
+  split an interchangeable class keep the full scan.
+- Keep the annealing loop's unassigned list, coverage key, cost and best plan
+  up to date from the routes an iteration touched; replay each ruined route
+  once; stop pair insertion once the stops between pickup and delivery alone
+  exceed the ride or cargo limit.
+- Split planar requests that search across workers from 2,000 jobs (about 500
+  jobs per part; before: 60,000 jobs). Later rounds, the pass over merged parts
+  and a caller's previous plan restart the annealing at a fifth of the initial
+  temperature.
+- `ROUTEFORGE_KERNEL=auto` runs the pure kernel on indexed planar requests; the
+  path-cover hybrid it chose up to 15,000 jobs cost 1–16% more there.
+- Keep back 32 µs per job (before: 5 µs) for publication and verification.
+  Solver time still exceeds the limit in 5 of 21 measured runs (before: 10).
+- `validate-summary` reports the verified objective cost.
+- Measured on matched inputs, budgets and CPUs against the build before these
+  changes, three seeds, 16 workers: verified cost is unchanged at 1,000 stops
+  (±0.5%), 9–12% lower at 10,000, 14–20% at 25,000, 24–28% at 50,000, 32–34%
+  at 100,000, 3% at 250,000 and 2–3% at one million stops. All 42 plans are
+  complete and pass both builds' verifiers. In serial event revisions at
+  100,000 stops the plans after an accident and after absent drivers miss 0
+  and 10 required jobs instead of 3,889 and 6,977. Replans move far more jobs
+  between vehicles than before (35–54% per revision at 100,000 stops); there is
+  no price on reassignment yet. Road-matrix requests are unchanged and were
+  not remeasured.
+  [Measurements and limits](docs/results/2026-11-13-search/README.md).
+
 ### Million-scale construction
 
 - Add a serial, three-seed matrix over 10, 100, 1k, 10k, 25k, 50k, 100k,
