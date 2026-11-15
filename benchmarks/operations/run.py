@@ -16,6 +16,7 @@ import sys
 import time
 
 from generate import generate
+from roads import road_travel
 from shapes import PROFILES, workload
 
 
@@ -61,6 +62,8 @@ def run(args):
         raise ValueError("size is required for a named profile")
     if args.summary_replay and args.dynamic:
         raise ValueError("summary replay currently supports cold ladders only")
+    if args.road_sites is not None and args.road_sites < 2:
+        raise ValueError("road_sites must be at least 2")
     if args.memory_mib is not None and (args.memory_mib <= 0 or platform.system() != "Linux"):
         raise ValueError("a positive native memory cap is supported on Linux only")
     args.output.mkdir(parents=True, exist_ok=False)
@@ -77,12 +80,13 @@ def run(args):
                 "binary_source_revision": args.binary_source_revision,
                 "max_iterations": args.max_iterations,
                 "max_stops_per_truck": args.max_stops,
-                "profile": args.profile, "rung": args.size,
+                "profile": args.profile, "rung": args.size, "road_sites": args.road_sites,
+                "reassignment_cost": args.reassignment_cost,
                 "memory_limit_mib": args.memory_mib, "summary_replay": args.summary_replay,
                 "synthetic": True, "started_unix_s": time.time()}
     manifest["argv"] = list(sys.argv)
     manifest["source_files_sha256"] = {name: sha(Path(__file__).with_name(name))
-        for name in ["run.py", "generate.py", "shapes.py"]}
+        for name in ["run.py", "generate.py", "shapes.py", "roads.py"]}
     write(args.output / "manifest.json", manifest)
     prefix = ["taskset", "-c", str(args.cpu)] if args.cpu is not None else []
     if args.cpu_set:
@@ -98,7 +102,13 @@ def run(args):
             problem = generate(args.jobs, args.trucks, seed, args.budget_ms)
         problem["config"]["parallelism"] = args.parallelism
         problem["config"]["max_iterations"] = args.max_iterations
+        if args.reassignment_cost is not None:
+            problem["config"]["reassignment_cost"] = args.reassignment_cost
         distinct_coordinates = len({tuple(p) for p in problem["travel"]["coordinates_m"]})
+        if args.road_sites:
+            # Shared sites on a directed travel matrix instead of unique planar points.
+            road_travel(problem, args.road_sites, seed)
+            distinct_coordinates = None
         generation_wall_s = time.monotonic() - generation_start
         if args.max_stops is not None:
             if args.max_stops < 1:
@@ -238,6 +248,7 @@ def metrics_from_solution(row, problem, solution, returncode):
         used_passenger_vehicles=sum(v["id"] in used_ids and v["capacity"][2] > 0 for v in problem["vehicles"]),
         solver_elapsed_ms=solution["statistics"]["elapsed_ms"],
         distance_m=solution["total_distance_m"], duration_s=solution["total_duration_s"],
+        objective_cost=solution["objective_cost"],
         served_activities=sum(len(r["stops"]) for r in solution["routes"]))
     row["complete"] = row["verified"] and row["unassigned"] == 0 and row["dispatchable"]
 
@@ -264,5 +275,7 @@ if __name__ == "__main__":
     parser.add_argument("--binary-source-revision", help="Build provenance; unknown if omitted, never inferred from the runner checkout")
     parser.add_argument("--dynamic", action="store_true")
     parser.add_argument("--max-stops", type=int, help="Override each truck's activity limit to exercise occupied fleets")
+    parser.add_argument("--reassignment-cost", type=float, help="Replans: price per job that leaves its previous vehicle (engine default when omitted; 0 disables)")
+    parser.add_argument("--road-sites", type=int, help="Snap stops to this many shared sites and plan on a fictional directed travel matrix")
     parser.add_argument("--git", default="git", help="Use git.exe when WSL reads a Windows-created worktree")
     raise SystemExit(run(parser.parse_args()))

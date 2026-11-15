@@ -14,7 +14,7 @@ manufacture coverage; unsupported and unmeasured requirements stay explicit.
 Evaluate coverage and physical replay before comparing route cost or speed.
 
 - Every published plan must pass `verify` / `verify_replan`; a process exit is not proof.
-- `cargo test --release` in `engines/routeforge-v3` must stay green with the kernel unset.
-  Also run the suite with `ROUTEFORGE_KERNEL=1` when changing `src/fleet_kernel.rs`.
+- `cargo test --release` in `engines/routeforge-v3` must stay green in three modes:
+  `ROUTEFORGE_KERNEL` unset (auto), `0` (scheduler path alone) and `1` (pure kernel).
 - Compare engines only on matched inputs, budgets and pinned CPUs, one run at a time,
   and report partial coverage, failures and variance honestly.

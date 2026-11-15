@@ -338,6 +338,12 @@ struct Ctx<'a> {
     /// No job has a ride limit, cargo lifetime, cargo class or passenger
     /// group: exact-screen routes replay with `sim_plain`.
     plain_jobs: bool,
+    /// Replan stability (see `Stay`): each job's previous vehicle when it may
+    /// still ride it, the price of leaving it, and that price per stop of the
+    /// job. Empty and zero without a preference.
+    home: Vec<u32>,
+    stay: f64,
+    away: Vec<f64>,
 }
 
 fn job_supported(job: &Job) -> bool {
@@ -370,6 +376,71 @@ thread_local! {
     /// partition round, the pass over merged parts, or a caller's previous
     /// plan.
     pub(super) static WARM_START: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Replan stability of the solve on this thread. `None`: not decided yet
+    /// (the outermost `solve_seeded` decides); `Some(None)`: no preference.
+    pub(super) static STAY: std::cell::RefCell<Option<Option<Stay>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// A caller's previous plan as a preference (`Config::reassignment_cost`):
+/// the search pays `price` for every job it serves on another vehicle than
+/// `home`. Published route costs never include it.
+#[derive(Clone)]
+pub(super) struct Stay {
+    pub price: f64,
+    /// Per job, its vehicle in the previous plan; `u32::MAX` without one.
+    pub home: Arc<[u32]>,
+}
+
+impl Stay {
+    /// The preference of the solve on this thread.
+    pub(super) fn current() -> Option<Stay> {
+        STAY.with(|s| s.borrow().clone().flatten())
+    }
+    /// Whether an enclosing solve already decided this thread's preference.
+    pub(super) fn decided() -> bool {
+        STAY.with(|s| s.borrow().is_some())
+    }
+    /// Run `f` with `stay` as this thread's preference (workers of a pool do
+    /// not see their caller's), restoring what was set before.
+    pub(super) fn scoped<T>(stay: Option<Stay>, f: impl FnOnce() -> T) -> T {
+        let before = STAY.with(|s| s.replace(Some(stay)));
+        let out = f();
+        STAY.with(|s| *s.borrow_mut() = before);
+        out
+    }
+    /// The price of the jobs of `routes` that are not on their home vehicle.
+    pub(super) fn cost(&self, routes: &[Route]) -> f64 {
+        let mut moved = 0usize;
+        let mut jobs: Vec<usize> = Vec::new();
+        for (v, route) in routes.iter().enumerate() {
+            jobs.clear();
+            jobs.extend(route.stops.iter().map(|s| s.job));
+            jobs.sort_unstable();
+            jobs.dedup();
+            for &j in &jobs {
+                let home = self.home.get(j).copied().unwrap_or(NONE);
+                moved += usize::from(home != NONE && home != v as u32);
+            }
+        }
+        self.price * moved as f64
+    }
+    /// The same preference for a derived problem that keeps `jobs` and
+    /// `vehicles` (ascending) of this one, in that order.
+    pub(super) fn restricted(&self, jobs: &[usize], vehicles: &[usize]) -> Stay {
+        Stay {
+            price: self.price,
+            home: jobs
+                .iter()
+                .map(|&j| match self.home[j] {
+                    NONE => NONE,
+                    home => vehicles
+                        .binary_search(&(home as usize))
+                        .map_or(NONE, |local| local as u32),
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -380,21 +451,28 @@ pub(super) enum Mode {
     Hybrid,
 }
 
-/// `ROUTEFORGE_KERNEL`: `1` pure, `hybrid`, or `auto`. Auto uses hybrid up to
-/// 15,000 jobs and the pure kernel above, or when at least 5% of activities
-/// have alternative places, which the path-cover construction handles poorly.
-/// Both thresholds come from the 24 Oct serial benchmarks on road matrices:
-/// hybrid led at 12,128 jobs and pure at 24,253; with alternatives on about
-/// 10% of activities pure led at 4,853 and 12,128 jobs. Planar requests that
-/// the kernel indexes (`NEAR_INDEX_JOBS`) are pure as well: on the mixed
-/// fleets of 13 Nov it cost 1 to 16% less than hybrid from 2,000 to 12,500
-/// jobs, on one worker and on sixteen.
+/// The `ROUTEFORGE_KERNEL` setting; `auto` when unset.
+fn setting() -> String {
+    std::env::var("ROUTEFORGE_KERNEL").unwrap_or_else(|_| "auto".into())
+}
+
+/// `ROUTEFORGE_KERNEL`: `auto` (also when unset), `1` pure, `hybrid`, or `0`
+/// for the scheduler path alone. Auto uses hybrid up to 15,000 jobs and the
+/// pure kernel above, or when at least 5% of activities have alternative
+/// places, which the path-cover construction handles poorly. Both thresholds
+/// come from the 24 Oct serial benchmarks on road matrices: hybrid led at
+/// 12,128 jobs and pure at 24,253; with alternatives on about 10% of
+/// activities pure led at 4,853 and 12,128 jobs. Planar requests that the
+/// kernel indexes (`NEAR_INDEX_JOBS`) are pure as well: on the mixed fleets of
+/// 13 Nov it cost 1 to 16% less than hybrid from 2,000 to 12,500 jobs, on one
+/// worker and on sixteen. On several workers a matrix request of that size
+/// is pure when its fleet has slack (see `probes`).
 pub(super) fn mode(p: &Problem) -> Option<Mode> {
     // Reloads and rest areas are planned by the kernel only.
     if FORCE_PURE.with(|f| f.get()) || p.has_reloads() || !p.rest_areas.is_empty() {
         return Some(Mode::Pure);
     }
-    match std::env::var("ROUTEFORGE_KERNEL").ok()?.as_str() {
+    match setting().as_str() {
         "1" => Some(Mode::Pure),
         "hybrid" => Some(Mode::Hybrid),
         "auto" => {
@@ -417,6 +495,28 @@ pub(super) fn mode(p: &Problem) -> Option<Mode> {
         _ => None,
     }
 }
+
+/// A matrix request that searches on several workers and is large enough for
+/// parallel parts, yet below the size from which parts are always formed:
+/// the caller first lets the parts construct without searching. Where they
+/// serve every job the fleet has slack, and the pure kernel in parts is the
+/// better search: on the generated matrix fleets of 15 Nov (12,500 and 25,000
+/// jobs, half of the fleet's stops unused, sixteen workers) it cost 14 to 17%
+/// less than one pure kernel and 23% less than hybrid. Where they do not, the
+/// fleet is tight and nothing changes: on the two road requests of that day
+/// (2,428 and 4,853 jobs) parts left 60 to 225 jobs unserved, one pure kernel
+/// 70 to 130, hybrid none to two. An explicit `hybrid` is never probed.
+pub(super) fn probes(p: &Problem) -> bool {
+    matches!(p.travel, TravelData::Matrix { .. })
+        && p.config.parallelism >= 2
+        && p.config.max_iterations > 0
+        && (NEAR_INDEX_JOBS..MATRIX_PARTS_JOBS).contains(&p.jobs.len())
+        && !FORCE_PURE.with(|f| f.get())
+        && matches!(setting().as_str(), "auto" | "1")
+}
+
+/// Jobs from which a matrix request is always searched in parts (24 Oct).
+pub(super) const MATRIX_PARTS_JOBS: usize = 60_000;
 
 pub(super) fn supported(p: &Problem) -> bool {
     p.resources.len() <= MAXD
@@ -698,7 +798,24 @@ impl<'a> Ctx<'a> {
             evaluations: 0,
             fallbacks: 0,
             fuel_misses: 0,
+            home: Vec::new(),
+            stay: 0.,
+            away: Vec::new(),
         }
+    }
+
+    /// Search price of the jobs on `seq` that left their previous vehicle.
+    fn away(&self, v: usize, seq: &[Stop]) -> f64 {
+        if self.away.is_empty() {
+            return 0.;
+        }
+        seq.iter()
+            .filter(|s| {
+                let home = self.home[s.job as usize];
+                home != NONE && home != v as u32
+            })
+            .map(|s| self.away[s.job as usize])
+            .sum()
     }
 
     /// Lower-bound travel time used only for discarding positions.
@@ -2183,10 +2300,12 @@ impl<'a> Ctx<'a> {
     fn eval(&mut self, v: usize, seq: &[Stop], sc: &mut Scratch) -> Option<f64> {
         self.evaluations += 1;
         if self.vehs[v].exact_only && !(seq.is_empty() && self.vehs[v].locked.is_empty()) {
-            return self.exact(v, seq).map(|r| r.objective_cost);
+            return self
+                .exact(v, seq)
+                .map(|r| r.objective_cost + self.away(v, seq));
         }
         match self.timed(v, seq, sc, None, None) {
-            Ok(o) => Some(o.cost),
+            Ok(o) => Some(o.cost + self.away(v, seq)),
             Err(Fail::Fuel) => {
                 self.fuel_misses += 1;
                 None
@@ -2205,7 +2324,7 @@ impl<'a> Ctx<'a> {
         let exact = self.vehs[v].exact_only && !(seq.is_empty() && self.vehs[v].locked.is_empty());
         if !exact {
             match self.timed(v, seq, sc, Some(cache), None) {
-                Ok(o) => return Some(o.cost),
+                Ok(o) => return Some(o.cost + self.away(v, seq)),
                 // An incumbent fuel route may need refuelling the greedy
                 // replay does not find; the exact station search decides.
                 Err(_) if self.p.vehicles[v].fuel.is_some() && !seq.is_empty() => {}
@@ -2214,7 +2333,7 @@ impl<'a> Ctx<'a> {
         }
         let route = self.exact(v, seq)?;
         self.cache_from_route(v, seq, &route, cache);
-        Some(route.objective_cost)
+        Some(route.objective_cost + self.away(v, seq))
     }
 
     /// Publishable route timed by the kernel itself; the independent verifier
@@ -2928,8 +3047,8 @@ struct Search<'a> {
     /// Large single routes retain a replayed block construction; insertion
     /// enumeration over those routes would be quadratic in their stop count.
     single_block_construction: bool,
-    /// Planar index of job anchors (see `Near`); absent for matrix travel
-    /// and small requests, which rank every job and route instead.
+    /// Index of job anchors and route stops (see `Near`); absent on small
+    /// requests, which rank every job and route instead.
     near_index: Option<Near<'a>>,
     /// Interchangeable-vehicle classes of each job's eligible vehicles, and
     /// whether `nearby_indexed` may serve the job: its list is ascending
@@ -2952,21 +3071,87 @@ struct Search<'a> {
     warm: bool,
 }
 
-/// Bucket grid over the first and the last activity of every job, at their
-/// first places: point `2 j` and point `2 j + 1`. On large fleets the same
-/// cells also list the stops of every replayed route.
+/// Cells over the first and the last activity of every job, at their first
+/// places: point `2 j` and point `2 j + 1`. On large fleets the same cells
+/// also list the stops of every replayed route.
 struct Near<'a> {
-    grid: crate::spatial::Grid,
-    coordinates: &'a [[f64; 2]],
+    space: Space<'a>,
     /// Per cell, the vehicle and service start of the route stops there;
     /// empty unless `routes`.
     stops: Vec<Vec<(u32, f32)>>,
-    /// Per job: first and last anchor, release and eligibility class, so
-    /// that ranking a neighbour reads one record.
+    /// Planar travel, per job: first and last anchor, release and
+    /// eligibility class, so that ranking a neighbour reads one record.
     jobs: Vec<Anchor>,
     /// Per vehicle, the cells that list its stops.
     cells: Vec<Vec<u32>>,
     routes: bool,
+}
+
+/// How `Near` finds what is close to a location.
+enum Space<'a> {
+    /// Planar travel: a bucket grid walked in square rings.
+    Planar {
+        grid: crate::spatial::Grid,
+        coordinates: &'a [[f64; 2]],
+    },
+    /// A travel matrix: one cell per location, walked along the location's
+    /// closest other locations.
+    Table(Table),
+}
+
+/// Locations with their distance in metres, nearest first.
+type Ranked = Arc<[(u32, f32)]>;
+
+/// Neighbour lists over a travel matrix.
+struct Table {
+    /// Per location, its `TABLE_NEAR` closest locations (by the mean of both
+    /// directions), itself first; ranked on first use.
+    near: Vec<Option<Ranked>>,
+    /// Per location, the job points anchored there.
+    points: Vec<Vec<u32>>,
+}
+
+/// Locations ranked per `Table` list. A list ends a walk early; it then holds
+/// what lies within reach of an insertion or a ruin anyway.
+const TABLE_NEAR: usize = 384;
+
+impl Space<'_> {
+    fn cell(&self, location: usize) -> usize {
+        match self {
+            Space::Planar { grid, coordinates } => grid.index(coordinates[location]),
+            Space::Table(_) => location,
+        }
+    }
+    fn cells(&self) -> usize {
+        match self {
+            Space::Planar { grid, .. } => grid.cells(),
+            Space::Table(table) => table.near.len(),
+        }
+    }
+}
+
+impl Table {
+    /// The ranked neighbours of `location`.
+    fn around(&mut self, location: usize, ctx: &Ctx<'_>) -> Ranked {
+        if let Some(list) = &self.near[location] {
+            return list.clone();
+        }
+        let mut all: Vec<(u32, f32)> = (0..self.near.len())
+            .filter_map(|other| {
+                let apart = 0.5 * (ctx.dist(location, other) + ctx.dist_to(other, location));
+                apart.is_finite().then_some((other as u32, apart as f32))
+            })
+            .collect();
+        let order = |a: &(u32, f32), b: &(u32, f32)| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0));
+        if all.len() > TABLE_NEAR {
+            all.select_nth_unstable_by(TABLE_NEAR - 1, order);
+            all.truncate(TABLE_NEAR);
+        }
+        all.sort_by(order);
+        let list: Ranked = all.into();
+        self.near[location] = Some(list.clone());
+        list
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2977,11 +3162,14 @@ struct Anchor {
     class: usize,
 }
 
-/// Requests of at least this many jobs on planar travel find related jobs and
-/// nearby routes through `Near` instead of ranking all of them.
+/// Requests of at least this many jobs find related jobs and nearby routes
+/// through `Near` instead of ranking all of them.
 const NEAR_INDEX_JOBS: usize = 2000;
-/// With the index: eligible fleets up to this size are still screened route
-/// by route, larger ones through the `INDEXED_ROUTES` closest routes. On the
+/// With the planar index: eligible fleets up to this size are still screened
+/// route by route, larger ones through the `INDEXED_ROUTES` closest routes. On
+/// the two road-matrix requests of 15 Nov (2,428 and 4,853 jobs, 150 and 300
+/// vehicles) the same short list left 30 to 150 more jobs unserved than the
+/// full screen, so a travel matrix keeps the full scan's counts. On the
 /// mixed-fleet requests of 13 Nov, 24 routes with a 64-vehicle bound gave the
 /// lowest cost in equal search time among 16 to 192 routes (2k to 100k stops)
 /// and the cheapest construction among 24, 32 and 48 (10k to 1m stops).
@@ -3071,7 +3259,7 @@ impl<'a> Search<'a> {
                     near.cells[v].clear();
                     let cache = &self.plan.caches[v];
                     for k in 1..=self.plan.routes[v].len() {
-                        let cell = near.grid.index(near.coordinates[cache.loc[k]]);
+                        let cell = near.space.cell(cache.loc[k]);
                         near.stops[cell].push((v as u32, cache.st[k] as f32));
                         if near.cells[v].last() != Some(&(cell as u32)) {
                             near.cells[v].push(cell as u32);
@@ -3084,44 +3272,65 @@ impl<'a> Search<'a> {
         }
     }
 
-    /// Build the planar job index and the per-job vehicle classes used by
+    /// Build the job index and the per-job vehicle classes used by
     /// `nearby_indexed` and `related_pool`.
     fn index_neighbourhoods(&mut self) {
         let p = self.ctx.p;
-        let TravelData::SyntheticEuclidean { coordinates_m, .. } = &p.travel else {
-            return;
-        };
         if p.jobs.len() < NEAR_INDEX_JOBS
             || std::env::var("ROUTEFORGE_NEAR_INDEX").is_ok_and(|x| x == "0")
         {
             return;
         }
-        let mut points = Vec::with_capacity(2 * p.jobs.len());
-        let mut jobs = Vec::with_capacity(p.jobs.len());
-        for (j, job) in self.ctx.jobs.iter().enumerate() {
-            let (first, last) = Self::anchors(job);
-            let anchor = Anchor {
-                first: coordinates_m[job.acts[first].loc],
-                last: coordinates_m[job.acts[last].loc],
-                release: job.release,
-                class: self.ctx.eligible[j].as_ptr() as usize,
-            };
-            points.extend([anchor.first, anchor.last]);
-            jobs.push(anchor);
-        }
-        let Some(grid) = crate::spatial::Grid::new(&points, 2) else {
-            return;
+        let mut jobs = Vec::new();
+        let space = match &p.travel {
+            TravelData::SyntheticEuclidean { coordinates_m, .. } => {
+                let mut points = Vec::with_capacity(2 * p.jobs.len());
+                jobs.reserve(p.jobs.len());
+                for (j, job) in self.ctx.jobs.iter().enumerate() {
+                    let (first, last) = Self::anchors(job);
+                    let anchor = Anchor {
+                        first: coordinates_m[job.acts[first].loc],
+                        last: coordinates_m[job.acts[last].loc],
+                        release: job.release,
+                        class: self.ctx.eligible[j].as_ptr() as usize,
+                    };
+                    points.extend([anchor.first, anchor.last]);
+                    jobs.push(anchor);
+                }
+                let Some(grid) = crate::spatial::Grid::new(&points, 2) else {
+                    return;
+                };
+                Space::Planar {
+                    grid,
+                    coordinates: coordinates_m,
+                }
+            }
+            TravelData::Matrix { .. } => {
+                let mut points = vec![Vec::new(); p.locations.len()];
+                for (j, job) in self.ctx.jobs.iter().enumerate() {
+                    let (first, last) = Self::anchors(job);
+                    points[job.acts[first].loc].push(2 * j as u32);
+                    points[job.acts[last].loc].push(2 * j as u32 + 1);
+                }
+                Space::Table(Table {
+                    near: vec![None; p.locations.len()],
+                    points,
+                })
+            }
         };
-        // Routes are listed only where `nearby` uses them. With the index a
+        // Routes are listed only where `nearby` uses them. On planar travel a
         // short list of the closest routes replaces most exhaustive screens.
-        self.exhaustive = INDEXED_EXHAUSTIVE_VEHICLES;
+        // A travel matrix keeps the route counts of the full scan (see
+        // `nearby`): the index finds them without reading the whole fleet.
+        if matches!(space, Space::Planar { .. }) {
+            self.exhaustive = INDEXED_EXHAUSTIVE_VEHICLES;
+        }
         let routes = self.twin.len() > self.exhaustive;
         self.near_index = Some(Near {
-            stops: vec![Vec::new(); if routes { grid.cells() } else { 0 }],
+            stops: vec![Vec::new(); if routes { space.cells() } else { 0 }],
             cells: vec![Vec::new(); if routes { self.twin.len() } else { 0 }],
             jobs,
-            grid,
-            coordinates: coordinates_m,
+            space,
             routes,
         });
         let mut shared: std::collections::HashMap<*const usize, (Arc<[u32]>, bool)> =
@@ -3191,11 +3400,11 @@ impl<'a> Search<'a> {
         None
     }
 
-    /// `nearby` on large eligible fleets with the planar index: the `limit`
-    /// routes with a stop closest to the job's first activity in space and
-    /// time, found by walking rings of the job grid, plus one empty vehicle
-    /// of up to `EMPTY` interchangeable classes. `None` when this call cannot
-    /// use the index.
+    /// `nearby` on large eligible fleets with the index: the `limit` routes
+    /// with a stop closest to the job's first activity in space and time,
+    /// found by walking outwards from it, plus one empty vehicle of up to
+    /// `EMPTY` interchangeable classes. `None` when this call cannot use the
+    /// index.
     fn nearby_indexed(&mut self, j: usize, vehicles: &[usize], limit: usize) -> Option<Vec<usize>> {
         const EMPTY: usize = 8;
         let list = &self.ctx.eligible[j];
@@ -3207,51 +3416,76 @@ impl<'a> Search<'a> {
             return None;
         }
         let stamp = self.next_stamp();
-        let near = self.near_index.as_ref().filter(|near| near.routes)?;
+        if !self.near_index.as_ref().is_some_and(|near| near.routes) {
+            return None;
+        }
         let job = &self.ctx.jobs[j];
         let first = &job.acts[Self::anchors(job).0];
+        let ranked = match self.near_index.as_mut().map(|near| &mut near.space) {
+            Some(Space::Table(table)) => Some(table.around(first.loc, &self.ctx)),
+            _ => None,
+        };
+        let near = self.near_index.as_ref()?;
         let open = first.windows.first().map_or(0., |w| w.0);
         let close = first.windows.last().map_or(f64::INFINITY, |w| w.1);
-        let cell = near.grid.cell(near.coordinates[first.loc]);
         let mut scored: Vec<(f64, usize)> = Vec::with_capacity(limit + 16);
-        let (mut radius, mut scanned) = (0usize, 0usize);
         // Cells read before settling for the routes found so far: a sparse
         // plan (early construction) has few routes anywhere near.
         let budget = 16 * limit;
-        let side = near.grid.side();
         let (open, close) = (open as f32, close as f32);
         let stops = job.acts.len();
-        loop {
-            // Every stop of one ring is about as far from the job.
-            let away = radius as f64 * side;
-            let inside = near.grid.ring_cells(cell, radius, |cells| {
-                scanned += cells.len();
-                for &(o, at) in near.stops[cells].iter().flatten() {
-                    let o = o as usize;
-                    let score = away + 10. * (open - at).max(at - close).max(0.) as f64;
-                    if self.seen_veh[o] != stamp {
-                        self.seen_veh[o] = stamp;
-                        // A route at its stop limit takes no further job and
-                        // would only crowd out one that can.
-                        if self.plan.opaque[o]
-                            || self.plan.routes[o].len() + stops > self.ctx.vehs[o].max_stops
-                            || vehicles.binary_search(&o).is_err()
-                        {
-                            self.slot_veh[o] = NONE;
-                        } else {
-                            self.slot_veh[o] = scored.len() as u32;
-                            scored.push((score, o));
-                        }
-                    } else if self.slot_veh[o] != NONE {
-                        let slot = &mut scored[self.slot_veh[o] as usize];
-                        slot.0 = slot.0.min(score);
+        // The stops of cells about `away` metres from the job.
+        let mut score = |cells: &[Vec<(u32, f32)>], away: f64, scored: &mut Vec<(f64, usize)>| {
+            for &(o, at) in cells.iter().flatten() {
+                let o = o as usize;
+                let score = away + 10. * (open - at).max(at - close).max(0.) as f64;
+                if self.seen_veh[o] != stamp {
+                    self.seen_veh[o] = stamp;
+                    // A route at its stop limit takes no further job and
+                    // would only crowd out one that can.
+                    if self.plan.opaque[o]
+                        || self.plan.routes[o].len() + stops > self.ctx.vehs[o].max_stops
+                        || vehicles.binary_search(&o).is_err()
+                    {
+                        self.slot_veh[o] = NONE;
+                    } else {
+                        self.slot_veh[o] = scored.len() as u32;
+                        scored.push((score, o));
                     }
+                } else if self.slot_veh[o] != NONE {
+                    let slot = &mut scored[self.slot_veh[o] as usize];
+                    slot.0 = slot.0.min(score);
                 }
-            });
-            if !inside || scanned >= budget || scored.len() >= limit {
-                break;
             }
-            radius += 1;
+        };
+        match &near.space {
+            Space::Planar { grid, coordinates } => {
+                let cell = grid.cell(coordinates[first.loc]);
+                let side = grid.side();
+                let (mut radius, mut scanned) = (0usize, 0usize);
+                loop {
+                    // Every stop of one ring is about as far from the job.
+                    let away = radius as f64 * side;
+                    let inside = grid.ring_cells(cell, radius, |cells| {
+                        scanned += cells.len();
+                        score(&near.stops[cells], away, &mut scored);
+                    });
+                    if !inside || scanned >= budget || scored.len() >= limit {
+                        break;
+                    }
+                    radius += 1;
+                }
+            }
+            Space::Table(_) => {
+                for (scanned, &(location, away)) in ranked.iter().flat_map(|x| x.iter()).enumerate()
+                {
+                    if scanned >= budget || scored.len() >= limit {
+                        break;
+                    }
+                    let cell = location as usize;
+                    score(&near.stops[cell..cell + 1], away as f64, &mut scored);
+                }
+            }
         }
         if scored.len() > limit {
             scored.select_nth_unstable_by(limit - 1, |a, b| a.0.total_cmp(&b.0));
@@ -3317,13 +3551,18 @@ impl<'a> Search<'a> {
         if vehicles.len() <= self.exhaustive {
             return self.every_route(vehicles);
         }
-        if let Some(out) = self.nearby_indexed(j, vehicles, INDEXED_ROUTES) {
+        let limit = (vehicles.len() / 6).clamp(64, 192);
+        let planar = self
+            .near_index
+            .as_ref()
+            .is_some_and(|near| matches!(near.space, Space::Planar { .. }));
+        let indexed = if planar { INDEXED_ROUTES } else { limit };
+        if let Some(out) = self.nearby_indexed(j, vehicles, indexed) {
             return out;
         }
         if vehicles.len() <= EXHAUSTIVE_VEHICLES {
             return self.every_route(vehicles);
         }
-        let limit = (vehicles.len() / 6).clamp(64, 192);
         let job = &self.ctx.jobs[j];
         let first = &job.acts[job.patterns[0].0[0] as usize];
         let target_t = first.windows.first().map_or(0., |w| w.0);
@@ -3398,6 +3637,11 @@ impl<'a> Search<'a> {
         exact_tries: usize,
     ) -> Option<(usize, f64)> {
         let mut vehicles = self.nearby(j, vehicles);
+        // The previous vehicle stays a candidate however far its route moved.
+        let home = self.ctx.home.get(j).copied().unwrap_or(NONE);
+        if home != NONE && !vehicles.contains(&(home as usize)) {
+            vehicles.push(home as usize);
+        }
         if let Some(q) = self.partner[j] {
             let w = self.plan.owner[q];
             if w != NONE {
@@ -3456,6 +3700,11 @@ impl<'a> Search<'a> {
                     None,
                     &mut cands,
                 );
+            }
+        }
+        if home != NONE {
+            for c in cands.iter_mut().filter(|c| c.v != home) {
+                c.delta += self.ctx.stay;
             }
         }
         // Order the most promising candidates first; the replay loop rarely
@@ -4090,9 +4339,14 @@ impl<'a> Search<'a> {
         }
     }
 
-    /// `relatedness` from the planar anchors (unrounded distances).
+    /// `relatedness` from the planar anchors (unrounded distances) when the
+    /// index has them.
     fn indexed_relatedness(&self, a: usize, b: usize) -> f64 {
-        let Some(near) = &self.near_index else {
+        let Some(near) = self
+            .near_index
+            .as_ref()
+            .filter(|near| !near.jobs.is_empty())
+        else {
             return self.relatedness(a, b);
         };
         let (x, y) = (&near.jobs[a], &near.jobs[b]);
@@ -4104,46 +4358,71 @@ impl<'a> Search<'a> {
     }
 
     /// At least `want` jobs around `seed` (all of them when fewer exist
-    /// within the scan bound), from rings of the job grid around its first
-    /// activity; only movable jobs with `movable`. Requires `near_index`.
+    /// within the scan bound), walking outwards from its first activity;
+    /// only movable jobs with `movable`. Requires `near_index`.
     fn related_pool(&mut self, seed: usize, want: usize, movable: bool, out: &mut Vec<u32>) {
         let stamp = self.next_stamp();
+        let job = &self.ctx.jobs[seed];
+        let origin = job.acts[Self::anchors(job).0].loc;
+        let ranked = match self.near_index.as_mut().map(|near| &mut near.space) {
+            Some(Space::Table(table)) => Some(table.around(origin, &self.ctx)),
+            _ => None,
+        };
         let Some(near) = self.near_index.as_ref() else {
             return;
         };
-        let job = &self.ctx.jobs[seed];
-        let cell = near
-            .grid
-            .cell(near.coordinates[job.acts[Self::anchors(job).0].loc]);
-        let (mut radius, mut last, mut scanned) = (0usize, None::<usize>, 0usize);
         let budget = 64 * want;
-        loop {
-            let inside = near.grid.ring(cell, radius, |q| {
-                scanned += 1;
-                let w = (q / 2) as usize;
-                if w == seed || self.seen_job[w] == stamp {
+        let mut scanned = 0usize;
+        let mut take = |q: u32, out: &mut Vec<u32>| {
+            let w = (q / 2) as usize;
+            if w == seed || self.seen_job[w] == stamp {
+                return;
+            }
+            self.seen_job[w] = stamp;
+            if movable {
+                let o = self.plan.owner[w];
+                if o == NONE || self.ctx.frozen[w] || self.plan.opaque[o as usize] {
                     return;
                 }
-                self.seen_job[w] = stamp;
-                if movable {
-                    let o = self.plan.owner[w];
-                    if o == NONE || self.ctx.frozen[w] || self.plan.opaque[o as usize] {
-                        return;
+            }
+            out.push(w as u32);
+        };
+        match &near.space {
+            Space::Planar { grid, coordinates } => {
+                let cell = grid.cell(coordinates[origin]);
+                let (mut radius, mut last) = (0usize, None::<usize>);
+                loop {
+                    let inside = grid.ring(cell, radius, |q| {
+                        scanned += 1;
+                        take(q, out);
+                    });
+                    if !inside || scanned >= budget {
+                        break;
+                    }
+                    // Past the first ring that fills the pool, a quarter as
+                    // many rings again cover jobs closer than a corner of
+                    // that ring.
+                    match last {
+                        None if out.len() >= want => last = Some(radius + 1 + radius / 4),
+                        Some(end) if radius >= end => break,
+                        _ => {}
+                    }
+                    radius += 1;
+                }
+            }
+            Space::Table(table) => {
+                // Locations come nearest first: the pool is full once it
+                // holds `want` jobs.
+                for &(location, _) in ranked.iter().flat_map(|x| x.iter()) {
+                    if out.len() >= want || scanned >= budget {
+                        break;
+                    }
+                    for &q in &table.points[location as usize] {
+                        scanned += 1;
+                        take(q, out);
                     }
                 }
-                out.push(w as u32);
-            });
-            if !inside || scanned >= budget {
-                break;
             }
-            // Past the first ring that fills the pool, a quarter as many
-            // rings again cover jobs closer than a corner of that ring.
-            match last {
-                None if out.len() >= want => last = Some(radius + 1 + radius / 4),
-                Some(end) if radius >= end => break,
-                _ => {}
-            }
-            radius += 1;
         }
     }
 
@@ -6051,6 +6330,34 @@ fn prepare<'a>(
             ctx.frozen[s.job as usize] = true;
         }
     }
+    if let Some(stay) = Stay::current().filter(|s| s.price > 0. && s.home.len() == p.jobs.len()) {
+        // A previous vehicle the job may no longer ride is no preference.
+        let mut members: std::collections::HashMap<*const usize, Vec<bool>> =
+            std::collections::HashMap::new();
+        ctx.home = (0..p.jobs.len())
+            .map(|j| {
+                let home = stay.home[j];
+                if home == NONE || home as usize >= p.vehicles.len() {
+                    return NONE;
+                }
+                let list = &eligible[j];
+                let member = members.entry(list.as_ptr()).or_insert_with(|| {
+                    let mut member = vec![false; p.vehicles.len()];
+                    for &v in list.iter() {
+                        member[v] = true;
+                    }
+                    member
+                });
+                if member[home as usize] { home } else { NONE }
+            })
+            .collect();
+        ctx.stay = stay.price;
+        ctx.away = ctx
+            .jobs
+            .iter()
+            .map(|job| stay.price / job.acts.len().max(1) as f64)
+            .collect();
+    }
     let nv = p.vehicles.len();
     let mut plan = Plan {
         routes: vec![Vec::new(); nv],
@@ -6197,11 +6504,20 @@ fn prepare<'a>(
     search
 }
 
+/// Replay of a loaded plan at the start of `solve`, per assigned job, on the
+/// host and build the publication reserve was measured with (13 Nov: 4.4 to
+/// 7.1 us from 125,000 to 500,000 jobs).
+const NOMINAL_REPLAY_S: f64 = 7e-6;
+
+/// Search until `deadline`, then publish. `publish_by` is when the caller
+/// wants the result; the time between the two is its estimate of what
+/// publication and verification take.
 pub(super) fn solve(
     p: &Problem,
     eligible: &[Arc<[usize]>],
     incumbent: Option<&State>,
-    deadline: Instant,
+    mut deadline: Instant,
+    publish_by: Instant,
     seed: u64,
 ) -> KernelResult {
     let started = Instant::now();
@@ -6232,11 +6548,26 @@ pub(super) fn solve(
             }
         }
     }
+    let assigned = search.plan.owner.iter().filter(|o| **o != NONE).count();
+    // Publication replays the plan again, twice. A busy or slower host shows
+    // in this first replay: keep back as much more time as it took longer.
+    if assigned >= 20_000 && 2 * assigned >= p.jobs.len() {
+        let slower = started.elapsed().as_secs_f64() / assigned as f64 / NOMINAL_REPLAY_S;
+        if slower > 1. {
+            let reserve = publish_by
+                .saturating_duration_since(deadline)
+                .mul_f64(slower.min(4.));
+            deadline = publish_by
+                .checked_sub(reserve)
+                .unwrap_or(deadline)
+                .min(deadline);
+        }
+    }
     if diag {
         eprintln!(
             "{}",
             serde_json::json!({"event":"fleet_kernel_start","opaque_routes":opaque_routes,
-            "assigned":search.plan.owner.iter().filter(|o| **o != NONE).count()})
+            "assigned":assigned,"elapsed_ms":started.elapsed().as_millis()})
         );
     }
     search.construct(deadline);
@@ -6674,13 +7005,8 @@ mod tests {
             unassigned: vec![40],
         };
         let eligibility = crate::solver::vehicle_eligibility(&p);
-        let result = solve(
-            &p,
-            &eligibility,
-            Some(&state),
-            Instant::now() + std::time::Duration::from_secs(1),
-            1,
-        );
+        let deadline = Instant::now() + std::time::Duration::from_secs(1);
+        let result = solve(&p, &eligibility, Some(&state), deadline, deadline, 1);
         assert!(
             result.state.unassigned.is_empty(),
             "{:?}",
@@ -6821,7 +7147,10 @@ mod tests {
         let eligible = crate::solver::vehicle_eligibility(&p);
         let mut search = constructed(&p, &eligible, true);
         let near = search.near_index.as_ref().unwrap();
-        let (side, anchors) = (near.grid.side(), near.jobs.clone());
+        let Space::Planar { grid, .. } = &near.space else {
+            panic!("planar travel indexes a grid");
+        };
+        let (side, anchors) = (grid.side(), near.jobs.clone());
         let apart = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
         for seed in (0..p.jobs.len()).step_by(97) {
             // Related pool: at least as many jobs as asked, with the nearest.
@@ -6956,6 +7285,232 @@ mod tests {
             assert!((search.plan.costs[v] - kept).abs() <= 1e-6 * (1. + kept.abs()));
         }
         assert_consistent(&mut search);
+    }
+
+    /// `planar_fleet` on a directed travel matrix over `sites` shared
+    /// locations: road distance is 1.2 to 1.5 times the straight line and
+    /// differs by direction.
+    fn road_fleet(jobs: usize, vehicles: usize, sites: usize, iterations: usize) -> Problem {
+        let mut rng = 20261115u64;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut points = vec![[0., 0.]];
+        for _ in 0..sites {
+            points.push([20000. * next(), 20000. * next()]);
+        }
+        let n = points.len();
+        let mut distances = vec![vec![0.; n]; n];
+        let mut durations = vec![vec![0.; n]; n];
+        for a in 0..n {
+            for b in 0..n {
+                if a != b {
+                    let line = (points[a][0] - points[b][0]).hypot(points[a][1] - points[b][1]);
+                    let detour = 1.2 + 0.3 * (((a * 31 + b * 17) % 97) as f64 / 96.);
+                    distances[a][b] = (line * detour).round();
+                    durations[a][b] = (line * detour / 12.).round();
+                }
+            }
+        }
+        let fleet: Vec<_> = (0..vehicles)
+            .map(|v| {
+                json!({"id":format!("v{v}"),"start":0,"end":0,
+                "capacity":if v % 4 == 0 {[0., 8.]} else {[400., 0.]},
+                "shift":{"start_s":0.,"end_s":43200.},"max_stops":40,"no_mixed_passengers":true})
+            })
+            .collect();
+        let mut work = Vec::new();
+        for j in 0..jobs {
+            let from = 1 + (next() * sites as f64) as usize % sites;
+            let mut to = 1 + (next() * sites as f64) as usize % sites;
+            if to == from {
+                to = 1 + from % sites;
+            }
+            let load = if j % 4 == 0 {
+                [0., 1.]
+            } else {
+                [10. + (j % 7) as f64, 0.]
+            };
+            let place = |location: usize| {
+                json!([{"location":location,"service_s":30.,
+                "windows":[{"start_s":0.,"end_s":43000.}]}])
+            };
+            let mut job = json!({"id":format!("j{j}"),"activities":[
+                {"id":"pickup","kind":"pickup","load_change":load,"places":place(from)},
+                {"id":"drop","kind":"delivery","load_change":[-load[0], -load[1]],"places":place(to)}]});
+            if j % 4 == 0 {
+                job["passenger_group"] = json!(if j % 8 == 0 { "male" } else { "female" });
+            }
+            work.push(job);
+        }
+        let p: Problem = serde_json::from_value(json!({
+            "locations":(0..n).map(|i| format!("p{i}")).collect::<Vec<_>>(),
+            "resources":["kg","seats"],
+            "travel":{"kind":"matrix","distances_m":distances,"durations_s":durations},
+            "required_job_ids":work.iter().map(|j| j["id"].as_str().unwrap()).collect::<Vec<_>>(),
+            "jobs":work,"vehicles":fleet,
+            "objective":{"per_vehicle":50.,"per_distance_m":0.001,"per_duration_s":0.005},
+            "config":{"time_limit_ms":60000,"max_iterations":iterations,"seed":7}}))
+        .unwrap();
+        p.validate().unwrap();
+        p
+    }
+
+    #[test]
+    fn matrix_requests_index_their_locations() {
+        let p = road_fleet(2400, 1600, 500, 300);
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let mut scan = constructed(&p, &eligible, false);
+        let mut search = constructed(&p, &eligible, true);
+        assert!(matches!(
+            search.near_index.as_ref().map(|near| &near.space),
+            Some(Space::Table(_))
+        ));
+        assert!(scan.unassigned().is_empty() && search.unassigned().is_empty());
+        assert_consistent(&mut scan);
+        let used = |s: &Search<'_>| s.plan.routes.iter().filter(|r| !r.is_empty()).count();
+        assert!(
+            used(&search) <= used(&scan) * 12 / 10,
+            "{} {}",
+            used(&search),
+            used(&scan)
+        );
+        assert!(search.total_cost() <= scan.total_cost() * 1.2);
+        let net = Network::new(&p);
+        let apart = |a: usize, b: usize| {
+            if a == b {
+                0.
+            } else {
+                0.5 * (net.distance(a, b) + net.distance(b, a))
+            }
+        };
+        let firsts: Vec<usize> = search.ctx.jobs.iter().map(|job| job.acts[0].loc).collect();
+        let first = |j: usize| firsts[j];
+        for seed in (0..p.jobs.len()).step_by(97) {
+            // Related pool: the jobs that start where the seed starts and
+            // every job that starts nearer than the farthest one in the pool.
+            let mut pool = Vec::new();
+            search.related_pool(seed, 64, false, &mut pool);
+            assert!(pool.len() >= 64 && !pool.contains(&(seed as u32)));
+            let reach = pool
+                .iter()
+                .map(|&x| apart(first(seed), first(x as usize)))
+                .fold(0., f64::max);
+            let nearest = (0..p.jobs.len())
+                .filter(|&x| x != seed)
+                .map(|x| apart(first(seed), first(x)))
+                .fold(f64::INFINITY, f64::min);
+            for x in (0..p.jobs.len()).filter(|&x| x != seed) {
+                let away = apart(first(seed), first(x));
+                if away <= nearest {
+                    assert!(pool.contains(&(x as u32)), "{seed} {x} {away} {reach}");
+                }
+            }
+            // Nearby routes: eligible, distinct, none at its stop limit, one
+            // of them through the closest location that any such route visits.
+            search.remove(seed);
+            let vehicles = search.ctx.eligible[seed].clone();
+            let out = search.nearby(seed, &vehicles);
+            let mut distinct = out.clone();
+            distinct.sort_unstable();
+            distinct.dedup();
+            assert_eq!(distinct.len(), out.len());
+            assert!(out.iter().all(|v| vehicles.contains(v)));
+            let room =
+                |v: &usize| search.plan.routes[*v].len() + 2 <= search.ctx.vehs[*v].max_stops;
+            assert!(out.iter().all(room));
+            let closest = |routes: &mut dyn Iterator<Item = usize>| {
+                routes
+                    .flat_map(|v| search.plan.routes[v].iter())
+                    .map(|s| {
+                        apart(
+                            first(seed),
+                            search.ctx.jobs[s.job as usize].acts[s.act as usize].loc,
+                        )
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let best = closest(&mut vehicles.iter().copied().filter(room));
+            assert!(closest(&mut out.iter().copied()) <= best + 1e-6);
+            let (v, _) = search.best_insertion(seed, &vehicles, 3).unwrap();
+            search.apply_best(seed, v);
+            assert_ne!(search.plan.owner[seed], NONE);
+        }
+        let before = search.total_cost();
+        assert_eq!(
+            search.lns(Instant::now() + std::time::Duration::from_secs(120)),
+            300
+        );
+        assert!(search.unassigned().is_empty() && search.total_cost() < before);
+        assert_consistent(&mut search);
+    }
+
+    #[test]
+    fn a_reassignment_price_keeps_jobs_on_their_previous_vehicles() {
+        let p = planar_fleet(2400, 400, false, 400);
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let previous = constructed(&p, &eligible, true);
+        let home: Arc<[u32]> = previous.plan.owner.clone().into();
+        let routes = previous.plan.routes.clone();
+        let mean = previous.total_cost() / p.jobs.len() as f64;
+        drop(previous);
+        // Continue the search from the previous plan; returns the jobs on
+        // another vehicle than before and the plan's cost without the price.
+        let run = |price: f64| {
+            let stay = (price > 0.).then(|| Stay {
+                price,
+                home: home.clone(),
+            });
+            Stay::scoped(stay, || {
+                let mut search = prepare(&p, &eligible, None, 7, false);
+                search.warm = true;
+                for (v, route) in routes.iter().enumerate() {
+                    search.plan.routes[v] = route.clone();
+                    for s in route {
+                        search.plan.owner[s.job as usize] = v as u32;
+                    }
+                    assert!(search.refresh(v));
+                }
+                search.lns(Instant::now() + std::time::Duration::from_secs(120));
+                assert!(search.unassigned().is_empty());
+                assert_consistent(&mut search);
+                let moved = (0..p.jobs.len())
+                    .filter(|&j| search.plan.owner[j] != home[j])
+                    .count();
+                let mut cost = 0.;
+                for v in 0..p.vehicles.len() {
+                    let seq = search.plan.routes[v].clone();
+                    if !seq.is_empty() {
+                        cost += search
+                            .ctx
+                            .emit(v, &seq, &mut search.sc)
+                            .unwrap()
+                            .objective_cost;
+                    }
+                }
+                // The search's own cost is the published cost plus the price
+                // of every moved job.
+                let kept = search.total_cost();
+                assert!(
+                    (kept - cost - price * moved as f64).abs() <= 1e-6 * (1. + kept),
+                    "{kept} {cost} {moved}"
+                );
+                (moved, cost)
+            })
+        };
+        let (free, free_cost) = run(0.);
+        let (held, held_cost) = run(mean);
+        assert!(free >= 40, "{free}");
+        assert!(held * 4 <= free, "{held} {free}");
+        // Both improve on the previous plan; holding gives up some of it.
+        let start: f64 = mean * p.jobs.len() as f64;
+        assert!(
+            free_cost < start && held_cost <= start + 1e-6,
+            "{free_cost} {held_cost} {start}"
+        );
     }
 
     /// Ten deliveries (some with two windows) and two pickup-and-delivery

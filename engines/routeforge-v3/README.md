@@ -19,12 +19,13 @@ Build and test (Rust 1.99.0):
 
 ```sh
 cargo build --release
-cargo test --release                      # scheduler path
-ROUTEFORGE_KERNEL=1 cargo test --release  # fleet kernel path
+cargo test --release                      # default: the fleet kernel chosen per request
+ROUTEFORGE_KERNEL=0 cargo test --release  # scheduler path alone
+ROUTEFORGE_KERNEL=1 cargo test --release  # pure fleet kernel
 ```
 
-CLI: `routeforge solve`, `improve`, `validate`, `replan`, `validate-replan`,
-`stream`, `--version`. A feasible partial plan exits successfully: inspect
+CLI: `routeforge solve`, `improve`, `validate`, `validate-summary`, `replan`,
+`validate-replan`, `stream`, `--version`. A feasible partial plan exits successfully: inspect
 `unassigned` and `dispatchable` before publishing it.
 
 The constraint scheduler, travel semantics, canonical model and replay verifier

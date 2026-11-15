@@ -117,7 +117,7 @@ the host. Budgets remain cooperative, not hard deadlines.
   million-scale event replanning remain unmeasured.
 - No optimality or cross-solver claim follows from these runs.
 
-Raw receipts remain outside Git at `/home/bench/rf/quality-20261113`
+Raw receipts remain outside Git on the benchmark host (`~/rf/quality-20261113`)
 (`final-7697eec`, `dyn-final-7697eec`). Reproduce one arm with
 [`benchmarks/operations/run.py`](../../../benchmarks/operations/README.md):
 

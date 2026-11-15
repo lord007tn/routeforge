@@ -133,13 +133,14 @@ cargo build --release
 # Driving and rest rules on a long-haul loop
 ./target/release/routeforge solve examples/rest-rules.json /tmp/rest.json
 
-# The fleet kernel (recommended for fleets): ROUTEFORGE_KERNEL=auto
-ROUTEFORGE_KERNEL=auto ./target/release/routeforge solve problem.json plan.json
-
 # Live replanning from observed state
-ROUTEFORGE_KERNEL=auto ./target/release/routeforge replan request.json result.json
+./target/release/routeforge replan request.json result.json
 ./target/release/routeforge validate-replan request.json result.json
 ```
+
+The engine picks its search per request. `ROUTEFORGE_KERNEL=0` restricts it to
+the scheduler path, `1` forces the pure fleet kernel
+([architecture](docs/ARCHITECTURE.md)).
 
 A successful exit can carry a valid **partial** plan: check `unassigned` and
 `dispatchable` before dispatching. The JSON contract is in

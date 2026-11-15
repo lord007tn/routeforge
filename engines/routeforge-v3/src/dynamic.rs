@@ -1,7 +1,7 @@
 //! Rolling-horizon planning from explicit observations. Historical visits are
 //! facts, not candidate stops. The compiler preserves per-job loads and ride
 //! clocks while translating the remaining work into the static rich VRP.
-use crate::{model::*, solver::solve_seeded, verify::verify};
+use crate::{model::*, solver::solve_from_previous, verify::verify};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -809,7 +809,7 @@ fn finish_audit(
 }
 
 pub fn replan(request: &ReplanRequest) -> Result<ReplanResult, Vec<String>> {
-    replan_with(request, solve_seeded)
+    replan_with(request, solve_from_previous)
 }
 
 /// Compile observed operational state, invoke one backend, and independently

@@ -25,5 +25,5 @@ pub mod verify;
 pub use dynamic::{ReplanRequest, ReplanResult, replan, verify_replan};
 pub use model::{Problem, Solution};
 pub use solver::solve;
-pub use solver::solve_seeded;
+pub use solver::{solve_from_previous, solve_seeded};
 pub use verify::verify;
