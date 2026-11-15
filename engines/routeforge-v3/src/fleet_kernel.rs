@@ -3169,7 +3169,8 @@ const NEAR_INDEX_JOBS: usize = 2000;
 /// route by route, larger ones through the `INDEXED_ROUTES` closest routes. On
 /// the two road-matrix requests of 15 Nov (2,428 and 4,853 jobs, 150 and 300
 /// vehicles) the same short list left 30 to 150 more jobs unserved than the
-/// full screen, so a travel matrix keeps the full scan's counts. On the
+/// full screen, so a travel matrix keeps the full scan's counts and is
+/// indexed only above `EXHAUSTIVE_VEHICLES` vehicles. On the
 /// mixed-fleet requests of 13 Nov, 24 routes with a 64-vehicle bound gave the
 /// lowest cost in equal search time among 16 to 192 routes (2k to 100k stops)
 /// and the cheapest construction among 24, 32 and 48 (10k to 1m stops).
@@ -3306,6 +3307,13 @@ impl<'a> Search<'a> {
                 }
             }
             TravelData::Matrix { .. } => {
+                // Fleets that are screened route by route anyway keep the
+                // exact ranking of every job as well: on the two road
+                // requests of 15 Nov (150 and 300 vehicles) the index gained
+                // nothing measurable over it.
+                if self.twin.len() <= EXHAUSTIVE_VEHICLES {
+                    return;
+                }
                 let mut points = vec![Vec::new(); p.locations.len()];
                 for (j, job) in self.ctx.jobs.iter().enumerate() {
                     let (first, last) = Self::anchors(job);
