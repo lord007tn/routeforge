@@ -610,6 +610,7 @@ impl<'a> Ctx<'a> {
             .enumerate()
             .map(|(i, j)| (j.id.as_str(), i))
             .collect();
+        let driver_index = crate::drivers::DriverIndex::new(p);
         let vehs = p
             .vehicles
             .iter()
@@ -632,9 +633,8 @@ impl<'a> Ctx<'a> {
                         })
                     })
                     .collect();
-                let drivers = DriverContext::new(p, v);
-                let exact_only =
-                    crate::drivers::assignment(p, v).is_some_and(|a| !a.handovers.is_empty());
+                let drivers = driver_index.context(v);
+                let exact_only = drivers.assignment.is_some_and(|a| !a.handovers.is_empty());
                 let screen_exact = p.conditions.is_empty()
                     && p.driver_policy.is_empty()
                     && v.fuel.is_none()
@@ -1216,29 +1216,26 @@ impl<'a> Ctx<'a> {
         let f = vehicle.fuel.as_ref()?;
         let veh = &self.vehs[v];
         let idle = f.idle_litres_per_hour / 3600.;
-        let mut stations: Vec<(f64, usize)> = self
+        let mut stations: Vec<_> = self
             .net
             .stations(v)
             .iter()
-            .map(|&s| {
+            .filter_map(|&s| {
                 let at = self.p.fuel_stations[s].location;
-                (self.dist(from, at) + self.dist(at, to), s)
+                let (leg, dep) = self.travel(v, from, at, t, load)?;
+                let fuel = fuel - idle * (dep - t).max(0.) - leg.fuel_l;
+                // Unreachable low-detour stations must not exhaust the
+                // candidate allowance before a reachable station is examined.
+                (fuel + EPS >= f.reserve_l && leg.arrival_s <= vehicle.shift.end_s + EPS)
+                    .then(|| (self.dist(from, at) + self.dist(at, to), s, leg, dep, fuel))
             })
             .collect();
         stations.sort_by(|a, b| a.0.total_cmp(&b.0));
         stations.truncate(self.p.config.fuel_station_candidates.max(1));
         let mut best: Option<Refuel> = None;
-        for &(_, s) in &stations {
+        for &(_, s, leg1, dep1, fuel1) in &stations {
             let station = &self.p.fuel_stations[s];
-            let Some((leg1, dep1)) = self.travel(v, from, station.location, t, load) else {
-                continue;
-            };
-            let wait1 = if dep1 > t + EPS { dep1 - t } else { 0. };
-            let fuel1 = fuel - idle * wait1 - leg1.fuel_l;
             let arrival = leg1.arrival_s;
-            if fuel1 + EPS < f.reserve_l || arrival > vehicle.shift.end_s + EPS {
-                continue;
-            }
             let mut slot: Option<(f64, f64, f64)> = None;
             for w in &station.windows {
                 let earliest = arrival.max(w.start_s);
@@ -2669,8 +2666,8 @@ impl<'a> Ctx<'a> {
                             + empty_extra,
                         v: v as u32,
                         pattern: pi as u16,
-                        i: i as u16,
-                        k: i as u16,
+                        i: i as u32,
+                        k: i as u32,
                         places,
                     });
                     continue;
@@ -2740,8 +2737,8 @@ impl<'a> Ctx<'a> {
                             + empty_extra,
                         v: v as u32,
                         pattern: pi as u16,
-                        i: i as u16,
-                        k: k as u16,
+                        i: i as u32,
+                        k: k as u32,
                         places,
                     });
                 }
@@ -2775,8 +2772,8 @@ struct Cand {
     delta: f64,
     v: u32,
     pattern: u16,
-    i: u16,
-    k: u16,
+    i: u32,
+    k: u32,
     /// Chosen place per activity of the inserted job.
     places: [u8; 8],
 }
@@ -2893,6 +2890,9 @@ struct Search<'a> {
     /// Longest stretch re-timed by a move within one route (0: off).
     within: usize,
     diag: bool,
+    /// Large single routes retain a replayed block construction; insertion
+    /// enumeration over those routes would be quadratic in their stop count.
+    single_block_construction: bool,
 }
 
 /// One local-search move of job `u` relative to its neighbour `w`.
@@ -3203,22 +3203,20 @@ impl<'a> Search<'a> {
             }
             self.buf = buf;
         }
-        // A large fixed vehicle cost ranks every empty vehicle's positions
-        // behind those on used routes. When every tried position fails and
-        // none of them opened a vehicle, try the cheapest positions of a few
-        // empty vehicles whose fixed cost is large (`Veh::dear_to_open`) before
-        // giving up. Without this, a regional fleet with fixed costs left a
-        // third of its work unassigned that empty vehicles could serve. Where
-        // the fixed cost is small next to driving costs, untried empty
-        // vehicles are simply poor options: opening them for hard jobs left
-        // about 20% more work unassigned on the 100k fleet request (24 Oct).
-        // Exact-scheduler vehicles are too slow here.
+        // Cheap positions on occupied routes can all fail full replay, for
+        // example on existing cargo exposure. Before giving up on required
+        // work, also replay a few empty vehicles regardless of opening cost.
+        // Optional work retains the dear-to-open heuristic, which improved
+        // coverage in the earlier 100k experiment. Exact-only routes retain
+        // the ordinary bounded candidate search.
         if best.is_none() && !tried_empty {
             let mut empty: Vec<usize> = (0..cands.len())
                 .filter(|&n| {
                     let c = &cands[n];
                     let veh = &self.ctx.vehs[c.v as usize];
-                    self.plan.routes[c.v as usize].is_empty() && !veh.exact_only && veh.dear_to_open
+                    self.plan.routes[c.v as usize].is_empty()
+                        && !veh.exact_only
+                        && (self.required[j] || veh.dear_to_open)
                 })
                 .collect();
             empty.sort_by(|&a, &b| cands[a].delta.total_cmp(&cands[b].delta));
@@ -3773,6 +3771,167 @@ impl<'a> Search<'a> {
             .collect()
     }
 
+    fn construct_single_route(&mut self, order: &mut [usize]) -> bool {
+        if self.ctx.vehs.len() != 1
+            || order.len() < 4096
+            || !self.plan.routes[0].is_empty()
+            || self.ctx.vehs[0].exact_only
+            || self.ctx.frozen.iter().any(|x| *x)
+            || self.partner.iter().any(Option::is_some)
+            || self.ctx.eligible.iter().any(|v| v.first() != Some(&0))
+        {
+            return false;
+        }
+        // Whole-job blocks are a cold construction choice. Actual timing below
+        // still enforces every load, clock, fuel, group and exposure constraint.
+        order.sort_by(|&a, &b| {
+            let ja = &self.ctx.jobs[a];
+            let jb = &self.ctx.jobs[b];
+            let la = ja.acts[ja.patterns[0].0[0] as usize].loc;
+            let lb = jb.acts[jb.patterns[0].0[0] as usize].loc;
+            self.required[b]
+                .cmp(&self.required[a])
+                .then(
+                    self.ctx.p.jobs[b]
+                        .priority
+                        .cmp(&self.ctx.p.jobs[a].priority),
+                )
+                .then(ja.release.total_cmp(&jb.release))
+                .then_with(|| match &self.ctx.p.travel {
+                    TravelData::SyntheticEuclidean { coordinates_m, .. } => coordinates_m[la][0]
+                        .total_cmp(&coordinates_m[lb][0])
+                        .then(coordinates_m[la][1].total_cmp(&coordinates_m[lb][1])),
+                    _ => la.cmp(&lb),
+                })
+                .then(a.cmp(&b))
+        });
+        let mut sequence = Vec::new();
+        let mut ends = vec![0];
+        for &j in order.iter() {
+            let c = Cand {
+                delta: 0.,
+                v: 0,
+                pattern: 0,
+                i: 0,
+                k: 0,
+                places: self.ctx.default_places(0, j),
+            };
+            self.ctx.build(&[], j, &c, &mut self.buf);
+            sequence.extend_from_slice(&self.buf);
+            ends.push(sequence.len());
+        }
+        let mut count = order.len();
+        if self.ctx.eval(0, &sequence, &mut self.sc).is_none() {
+            if self.diag {
+                let mut visits = Vec::new();
+                let result = self
+                    .ctx
+                    .timed(0, &sequence, &mut self.sc, None, Some(&mut visits));
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"event":"single_route_block_failure",
+                        "reason":format!("{:?}", result.err()),
+                        "requested_stops":sequence.len(),"emitted_visits":visits.len(),
+                        "last_visit":visits.last()})
+                );
+            }
+            // Prefix feasibility need not be monotone for every routing model.
+            // This is a bounded way to retain one timed prefix, never a proof
+            // that remaining work is impossible or that the prefix is largest.
+            let (mut lo, mut hi) = (0, order.len());
+            while lo + 1 < hi {
+                let mid = lo + (hi - lo) / 2;
+                if self
+                    .ctx
+                    .eval(0, &sequence[..ends[mid]], &mut self.sc)
+                    .is_some()
+                {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            count = lo;
+            sequence.truncate(ends[count]);
+        }
+        self.plan.routes[0] = sequence;
+        if !self.refresh(0) {
+            self.plan.routes[0].clear();
+            self.refresh(0);
+            return false;
+        }
+        for &j in &order[..count] {
+            self.plan.owner[j] = 0;
+        }
+        self.single_block_construction = true;
+        true
+    }
+
+    fn construct_dedicated_routes(&mut self, order: &[usize], deadline: Instant) -> bool {
+        let Some(first) = self.ctx.jobs.first() else {
+            return false;
+        };
+        let activities = first.acts.len();
+        if self.ctx.jobs.iter().any(|j| j.acts.len() != activities)
+            || self.ctx.vehs.iter().any(|v| v.max_stops >= activities * 2)
+            || self.ctx.frozen.iter().any(|x| *x)
+            || self.partner.iter().any(Option::is_some)
+        {
+            return false;
+        }
+        // Independent one-job routes need no scan of already full routes.
+        // Cursors share the same static eligibility lists as ordinary search;
+        // a failed temporal replay rotates rather than deleting a vehicle.
+        let mut cursors = std::collections::HashMap::<usize, (usize, bool)>::new();
+        for &j in order {
+            if Instant::now() >= deadline {
+                break;
+            }
+            let vehicles = self.ctx.eligible[j].clone();
+            if vehicles.is_empty() {
+                continue;
+            }
+            let (cursor, exhausted) = cursors.entry(vehicles.as_ptr() as usize).or_default();
+            if *exhausted {
+                continue;
+            }
+            let (mut scanned, mut tried) = (0, 0);
+            let mut available = false;
+            while scanned < vehicles.len() && tried < 64 {
+                if scanned % 1024 == 0 && Instant::now() >= deadline {
+                    break;
+                }
+                let v = vehicles[*cursor];
+                *cursor = (*cursor + 1) % vehicles.len();
+                scanned += 1;
+                if !self.plan.routes[v].is_empty() || self.plan.opaque[v] {
+                    continue;
+                }
+                available = true;
+                tried += 1;
+                let c = Cand {
+                    delta: 0.,
+                    v: v as u32,
+                    pattern: 0,
+                    i: 0,
+                    k: 0,
+                    places: self.ctx.default_places(v, j),
+                };
+                self.ctx.build(&[], j, &c, &mut self.buf);
+                if self.ctx.eval(v, &self.buf, &mut self.sc).is_some() {
+                    self.best_buf.clear();
+                    self.best_buf.extend_from_slice(&self.buf);
+                    self.apply_best(j, v);
+                    break;
+                }
+            }
+            if scanned == vehicles.len() && !available {
+                *exhausted = true;
+            }
+        }
+        true
+    }
+
     fn construct(&mut self, deadline: Instant) {
         let mut order: Vec<usize> = self.unassigned();
         order.sort_by(|&a, &b| {
@@ -3790,6 +3949,12 @@ impl<'a> Search<'a> {
                 .then(self.ctx.eligible[a].len().cmp(&self.ctx.eligible[b].len()))
                 .then(a.cmp(&b))
         });
+        if Instant::now() < deadline
+            && (self.construct_single_route(&mut order)
+                || self.construct_dedicated_routes(&order, deadline))
+        {
+            return;
+        }
         for j in order {
             if Instant::now() >= deadline {
                 break;
@@ -4882,8 +5047,8 @@ impl<'a> Search<'a> {
                                 delta: 0.,
                                 v: v as u32,
                                 pattern: pi as u16,
-                                i: i as u16,
-                                k: k as u16,
+                                i: i as u32,
+                                k: k as u32,
                                 places,
                             };
                             self.ctx.build(&route, j, &c, &mut self.buf);
@@ -5457,6 +5622,7 @@ pub(super) fn solve(
             .and_then(|x| x.parse().ok())
             .unwrap_or(8),
         diag,
+        single_block_construction: false,
     };
     search.ls_job = (0..p.jobs.len())
         .map(|j| {
@@ -5531,7 +5697,7 @@ pub(super) fn solve(
                 "elapsed_ms":started.elapsed().as_millis(),"evaluations":search.ctx.evaluations})
         );
     }
-    let may_search = p.config.max_iterations > 0;
+    let may_search = p.config.max_iterations > 0 && !search.single_block_construction;
     if may_search
         && std::env::var_os("ROUTEFORGE_KERNEL_NO_MATCHING").is_none()
         && search.unassigned().len() <= 50
@@ -5561,7 +5727,9 @@ pub(super) fn solve(
             search.tail_swap_insert(u, deadline);
         }
     }
-    let steps = if !may_search {
+    let steps = if search.single_block_construction {
+        0
+    } else if !may_search {
         // Construction-time repair, like the scheduler path's ejection repair:
         // bounded ejection insertion for unplaced work, not search iterations.
         search.ges(deadline, 200);
@@ -5802,6 +5970,177 @@ pub(super) fn retime(p: &Problem, v: usize, stops: &[StopRef], places: &[usize])
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn unreachable_low_detour_stations_do_not_hide_a_reachable_refuel() {
+        let points: Vec<_> = [[0., 0.], [10000., 0.]]
+            .into_iter()
+            .chain((1..=6).map(|i| [1000. * i as f64, 0.]))
+            .chain([[0., 400.]])
+            .collect();
+        let p: Problem = serde_json::from_value(json!({
+            "locations":(0..points.len()).map(|i|format!("p{i}")).collect::<Vec<_>>(),
+            "resources":["kg"],"travel":{"kind":"synthetic_euclidean","coordinates_m":points,"speed_mps":10.},
+            "vehicles":[{"id":"v","start":0,"end":0,"capacity":[1.],"shift":{"start_s":0.,"end_s":10000.},
+                "fuel":{"tank_l":30.,"initial_l":1.5,"reserve_l":1.,"litres_per_km":1.}}],
+            "jobs":[{"id":"required","activities":[{"id":"visit","kind":"visit","load_change":[0.],
+                "places":[{"location":1,"service_s":30.,"windows":[{"start_s":0.,"end_s":10000.}]}]}]}],
+            "required_job_ids":["required"],
+            "fuel_stations":(2..9).map(|i|json!({"id":format!("s{i}"),"location":i,"litres_per_second":1.,
+                "windows":[{"start_s":0.,"end_s":10000.}]})).collect::<Vec<_>>(),
+            "config":{"fuel_station_candidates":6}
+        })).unwrap();
+        p.validate().unwrap();
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let mut ctx = Ctx::new(&p, &eligible, vec![false]);
+        let mut scratch = Scratch::new(1, p.locations.len());
+        let route = ctx
+            .emit(
+                0,
+                &[Stop {
+                    job: 0,
+                    act: 0,
+                    place: 0,
+                }],
+                &mut scratch,
+            )
+            .unwrap();
+        assert_eq!(route.stops.len(), 1);
+        assert_eq!(
+            route
+                .visits
+                .iter()
+                .find(|v| v.kind == "refuel")
+                .unwrap()
+                .station_id
+                .as_deref(),
+            Some("s8")
+        );
+        assert!(
+            route
+                .visits
+                .iter()
+                .all(|v| v.fuel_after_l.is_some_and(|f| f >= 1. - EPS))
+        );
+        verify_routes(&p, &[route]).unwrap();
+    }
+
+    #[test]
+    fn insertion_after_65535_stops_preserves_its_position_and_service_windows() {
+        let count = 70000;
+        let p: Problem = serde_json::from_value(json!({"locations":["depot"],"resources":["units"],
+            "travel":{"kind":"synthetic_euclidean","coordinates_m":[[0.,0.]],"speed_mps":1.},
+            "vehicles":[{"id":"one","start":0,"end":0,"capacity":[1.],"shift":{"start_s":0.,"end_s":100000.}}],
+            "jobs":(0..=count).map(|i|json!({"id":format!("j{i}"),"activities":[{"id":"visit","kind":"visit","load_change":[0.],
+                "places":[{"location":0,"service_s":1.,"windows":[{"start_s":if i==count {70000.} else {0.},
+                    "end_s":if i==count {100000.} else {69999.}}]}]}]})).collect::<Vec<_>>()
+        })).unwrap();
+        p.validate().unwrap();
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let mut ctx = Ctx::new(&p, &eligible, vec![false; p.jobs.len()]);
+        let before: Vec<_> = (0..count)
+            .map(|j| Stop {
+                job: j as u32,
+                act: 0,
+                place: 0,
+            })
+            .collect();
+        let c = Cand {
+            delta: 0.,
+            v: 0,
+            pattern: 0,
+            i: count as u32,
+            k: count as u32,
+            places: [0; 8],
+        };
+        let mut after = Vec::new();
+        ctx.build(&before, count, &c, &mut after);
+        assert_eq!(after.len(), 70001);
+        assert_eq!(after.last().unwrap().job, 70000);
+        let mut scratch = Scratch::new(p.jobs.len(), p.locations.len());
+        let route = ctx.emit(0, &after, &mut scratch).unwrap();
+        assert_eq!(route.duration_s, 70001.);
+        verify_routes(&p, &[route]).unwrap();
+    }
+
+    #[test]
+    fn required_service_opens_an_empty_vehicle_after_cheap_positions_fail_exposure() {
+        let mut vehicles = Vec::new();
+        let mut jobs = Vec::new();
+        for i in 0..40 {
+            vehicles.push(
+                json!({"id":format!("v{i}"),"start":0,"end":0,"capacity":[1.],
+                "shift":{"start_s":0.,"end_s":2000.},
+                "locked_prefix":[{"job_id":format!("j{i}"),"activity_id":"pick","place_index":0}]}),
+            );
+            jobs.push(json!({"id":format!("j{i}"),"allowed_vehicle_ids":[format!("v{i}")],
+                "cargo_exposure":{"resource":"kg","max_duration_s":10.},
+                "activities":[
+                    {"id":"pick","kind":"pickup","load_change":[1.],"places":[{"location":0,"windows":[{"start_s":0.,"end_s":0.}]}]},
+                    {"id":"drop","kind":"delivery","load_change":[-1.],"places":[{"location":0,"windows":[{"start_s":1.,"end_s":1000.}]}]}
+                ]}));
+        }
+        vehicles.push(json!({"id":"empty","start":0,"end":0,"capacity":[1.],
+            "shift":{"start_s":0.,"end_s":2000.}}));
+        jobs.push(json!({"id":"required-visit","activities":[{"id":"work","kind":"visit","load_change":[0.],
+            "places":[{"location":0,"service_s":200.,"windows":[{"start_s":0.,"end_s":0.}]}]}]}));
+        let p: Problem = serde_json::from_value(json!({"locations":["depot"],"resources":["kg"],
+            "travel":{"kind":"synthetic_euclidean","coordinates_m":[[0.,0.]],"speed_mps":1.},
+            "vehicles":vehicles,"required_job_ids":jobs.iter().map(|j| j["id"].as_str().unwrap()).collect::<Vec<_>>(),"jobs":jobs,
+            "conditions":[{"kind":"traffic","start_s":0.,"end_s":2000.,"duration_multiplier":1.}],
+            "objective":{"per_vehicle":100.,"per_distance_m":1.},
+            "config":{"time_limit_ms":1000,"max_iterations":0}}))
+        .unwrap();
+        p.validate().unwrap();
+        let net = Network::new(&p);
+        let mut routes: Vec<_> = (0..40)
+            .map(|j| {
+                schedule(
+                    &p,
+                    &net,
+                    j,
+                    &[
+                        StopRef {
+                            job: j,
+                            activity: 0,
+                        },
+                        StopRef {
+                            job: j,
+                            activity: 1,
+                        },
+                    ],
+                    None,
+                )
+                .unwrap()
+            })
+            .collect();
+        routes.push(empty_route("empty"));
+        let state = State {
+            routes,
+            unassigned: vec![40],
+        };
+        let eligibility = crate::solver::vehicle_eligibility(&p);
+        let result = solve(
+            &p,
+            &eligibility,
+            Some(&state),
+            Instant::now() + std::time::Duration::from_secs(1),
+            1,
+        );
+        assert!(
+            result.state.unassigned.is_empty(),
+            "{:?}",
+            result.state.unassigned
+        );
+        assert_eq!(
+            result.state.routes[40].stops,
+            vec![StopRef {
+                job: 40,
+                activity: 0
+            }]
+        );
+        verify_routes(&p, &result.state.routes).unwrap();
+    }
 
     /// Ten deliveries (some with two windows) and two pickup-and-delivery
     /// pairs on asymmetric travel, with capacity, distance and duration limits.

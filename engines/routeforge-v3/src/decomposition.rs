@@ -85,8 +85,8 @@ fn restrict(ids: &mut Option<Vec<String>>, allowed: &HashSet<&str>) {
     }
 }
 
-fn derive(p: &Problem, group: &Component, budget_ms: u64) -> Problem {
-    let vehicles: Vec<_> = group
+fn derive(p: &Problem, group: &Component, budget_ms: u64) -> (Problem, Vec<usize>) {
+    let mut vehicles: Vec<_> = group
         .vehicles
         .iter()
         .map(|&vehicle| p.vehicles[vehicle].clone())
@@ -110,7 +110,7 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> Problem {
         .filter(|id| job_ids.contains(id.as_str()))
         .cloned()
         .collect();
-    let fuel_stations = p
+    let mut fuel_stations: Vec<_> = p
         .fuel_stations
         .iter()
         .filter_map(|station| {
@@ -145,7 +145,7 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> Problem {
                 .chain(a.handovers.iter().map(|h| h.to_driver_id.as_str()))
         })
         .collect();
-    let driver_policy = if p.driver_policy.is_empty() {
+    let mut driver_policy = if p.driver_policy.is_empty() {
         p.driver_policy.clone()
     } else {
         DriverPolicy {
@@ -159,12 +159,98 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> Problem {
             assignments,
         }
     };
-    Problem {
+    // A synthetic part needs only its referenced coordinates. Copying a million
+    // names/points for every small part spent the wave's allocation on setup.
+    // Keep every facility, historical place and directed condition endpoint;
+    // matrix oracles retain their original full registry and directed costs.
+    let mut rest_areas = p.rest_areas.clone();
+    let mut conditions = p.conditions.clone();
+    let mut locations = Vec::new();
+    if matches!(p.travel, TravelData::SyntheticEuclidean { .. }) {
+        for v in &vehicles {
+            locations.extend([v.start, v.end]);
+            locations.extend(&v.visited_locations);
+            locations.extend(v.reload.as_ref().and_then(|r| r.location));
+        }
+        locations.extend(
+            jobs.iter()
+                .flat_map(|j| &j.activities)
+                .flat_map(|a| &a.places)
+                .map(|pl| pl.location),
+        );
+        locations.extend(fuel_stations.iter().map(|s| s.location));
+        locations.extend(rest_areas.iter().map(|a| a.location));
+        locations.extend(
+            driver_policy
+                .assignments
+                .iter()
+                .flat_map(|a| &a.handovers)
+                .map(|h| h.location),
+        );
+        locations.extend(conditions.iter().filter_map(|c| c.arc).flatten());
+        locations.sort_unstable();
+        locations.dedup();
+        let local: HashMap<_, _> = locations
+            .iter()
+            .enumerate()
+            .map(|(i, &global)| (global, i))
+            .collect();
+        for v in &mut vehicles {
+            v.start = local[&v.start];
+            v.end = local[&v.end];
+            for l in &mut v.visited_locations {
+                *l = local[l];
+            }
+            if let Some(l) = v.reload.as_mut().and_then(|r| r.location.as_mut()) {
+                *l = local[l];
+            }
+        }
+        for pl in jobs
+            .iter_mut()
+            .flat_map(|j| &mut j.activities)
+            .flat_map(|a| &mut a.places)
+        {
+            pl.location = local[&pl.location];
+        }
+        for s in &mut fuel_stations {
+            s.location = local[&s.location];
+        }
+        for a in &mut rest_areas {
+            a.location = local[&a.location];
+        }
+        for h in driver_policy
+            .assignments
+            .iter_mut()
+            .flat_map(|a| &mut a.handovers)
+        {
+            h.location = local[&h.location];
+        }
+        for arc in conditions.iter_mut().filter_map(|c| c.arc.as_mut()) {
+            for l in arc {
+                *l = local[l];
+            }
+        }
+    } else {
+        locations.extend(0..p.locations.len());
+    }
+    let travel = match &p.travel {
+        TravelData::SyntheticEuclidean {
+            coordinates_m,
+            speed_mps,
+            distance_rounding_m,
+        } => TravelData::SyntheticEuclidean {
+            coordinates_m: locations.iter().map(|&l| coordinates_m[l]).collect(),
+            speed_mps: *speed_mps,
+            distance_rounding_m: *distance_rounding_m,
+        },
+        matrix => matrix.clone(),
+    };
+    let problem = Problem {
         schema_version: p.schema_version,
         problem_type: p.problem_type,
-        locations: p.locations.clone(),
+        locations: locations.iter().map(|&l| p.locations[l].clone()).collect(),
         resources: p.resources.clone(),
-        travel: p.travel.clone(),
+        travel,
         vehicles,
         jobs,
         cargo_policy: p.cargo_policy.clone(),
@@ -172,15 +258,26 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> Problem {
         transfers: vec![], // Coupled transfers are coordinated before component routing.
         required_job_ids,
         fuel_stations,
-        rest_areas: p.rest_areas.clone(),
-        conditions: p.conditions.clone(),
+        rest_areas,
+        conditions,
         objective: p.objective.clone(),
         config,
         provenance: p.provenance.clone(),
-    }
+    };
+    (problem, locations)
 }
 
-fn seed_fragment(p: &Problem, group: &Component, incumbent: &State) -> Option<Solution> {
+fn seed_fragment(
+    p: &Problem,
+    group: &Component,
+    incumbent: &State,
+    locations: &[usize],
+) -> Option<Solution> {
+    let local: HashMap<_, _> = locations
+        .iter()
+        .enumerate()
+        .map(|(i, &global)| (global, i))
+        .collect();
     let indices: HashMap<_, _> = group
         .jobs
         .iter()
@@ -195,6 +292,9 @@ fn seed_fragment(p: &Problem, group: &Component, incumbent: &State) -> Option<So
         let mut route = incumbent.routes[vehicle].clone();
         for stop in &mut route.stops {
             stop.job = *indices.get(&stop.job)?;
+        }
+        for visit in &mut route.visits {
+            visit.location = *local.get(&visit.location)?;
         }
         routes.push(route);
     }
@@ -295,7 +395,11 @@ pub(super) fn partition(
         // Up to ~50k jobs one kernel over the whole problem led on road networks
         // (24 Oct ladder); synthetic 121k jobs needed parts.
         .unwrap_or(60_000);
-    if p.config.parallelism < 2 || p.jobs.len() < min_jobs.max(2) || Instant::now() >= deadline {
+    if p.config.parallelism < 2
+        || p.vehicles.len() < 2
+        || p.jobs.len() < min_jobs.max(2)
+        || Instant::now() >= deadline
+    {
         return None;
     }
     let net = Network::new(p);
@@ -315,7 +419,14 @@ pub(super) fn partition(
             (loc, (release / 1800.).floor() as i64)
         })
         .collect();
-    let parts = p.config.parallelism;
+    // Keep insertion neighborhoods bounded as fleets grow. Several waves of
+    // smaller parts share the same worker and wall-time allowance; creating one
+    // huge part per worker made the million-activity constructor miss most work.
+    let parts = p
+        .config
+        .parallelism
+        .max(p.jobs.len().div_ceil(8192))
+        .min(128);
     let chunk = (p.jobs.len() / (3 * parts)).max(1);
     let mut sizes: HashMap<(usize, i64), usize> = HashMap::new();
     for &a in &anchor {
@@ -581,8 +692,11 @@ pub(super) fn partition(
     }
     let diag = std::env::var_os("ROUTEFORGE_DIAGNOSTICS").is_some();
     let started = Instant::now();
+    let workers = p.config.parallelism.min(groups.len());
+    let waves = groups.len().div_ceil(workers);
+    let per_part_ms = budget_ms / waves as u64;
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(groups.len())
+        .num_threads(workers)
         .build()
         .ok()?;
     let results = pool
@@ -593,7 +707,7 @@ pub(super) fn partition(
                     let remaining = deadline
                         .saturating_duration_since(Instant::now())
                         .as_millis() as u64;
-                    let derived = derive(p, group, remaining.max(1));
+                    let (derived, locations) = derive(p, group, remaining.min(per_part_ms).max(1));
                     let ids: HashSet<&str> = derived.jobs.iter().map(|j| j.id.as_str()).collect();
                     let local: Vec<(String, String)> = pairs
                         .iter()
@@ -601,9 +715,11 @@ pub(super) fn partition(
                         .cloned()
                         .collect();
                     let hint = match incumbent {
-                        Some(state) => Some(seed_fragment(p, group, state).ok_or_else(|| {
-                            vec!["incumbent route crosses a partition".to_owned()]
-                        })?),
+                        Some(state) => {
+                            Some(seed_fragment(p, group, state, &locations).ok_or_else(|| {
+                                vec!["incumbent route crosses a partition".to_owned()]
+                            })?)
+                        }
                         None => None,
                     };
                     crate::transfers::KERNEL_TRANSFERS.with(|x| *x.borrow_mut() = local);
@@ -615,6 +731,9 @@ pub(super) fn partition(
                     for route in &mut solution.routes {
                         for stop in &mut route.stops {
                             stop.job = group.jobs[stop.job];
+                        }
+                        for visit in &mut route.visits {
+                            visit.location = locations[visit.location];
                         }
                     }
                     Ok::<_, Vec<String>>(solution)
@@ -655,7 +774,7 @@ pub(super) fn partition(
     if diag {
         eprintln!(
             "{}",
-            serde_json::json!({"event":"fleet_partitions","round":round,"parts":groups.len(),"elapsed_ms":started.elapsed().as_millis(),
+            serde_json::json!({"event":"fleet_partitions","round":round,"parts":groups.len(),"workers":workers,"waves":waves,"elapsed_ms":started.elapsed().as_millis(),
             "roles":roles.len(),"classes":classes.len(),"moved_for_eligibility":moved,
             "jobs":groups.iter().map(|g| g.jobs.len()).collect::<Vec<_>>(),
             "vehicles":groups.iter().map(|g| g.vehicles.len()).collect::<Vec<_>>(),
@@ -666,7 +785,7 @@ pub(super) fn partition(
         state,
         iterations,
         evaluations,
-        workers: groups.len(),
+        workers,
     })
 }
 
@@ -713,10 +832,10 @@ pub(super) fn solve(
                     let remaining_ms = deadline
                         .saturating_duration_since(Instant::now())
                         .as_millis() as u64;
-                    let derived = derive(p, group, budget_ms.min(remaining_ms).max(1));
+                    let (derived, locations) = derive(p, group, budget_ms.min(remaining_ms).max(1));
                     let hint = match incumbent {
                         Some(state) => {
-                            Some(seed_fragment(p, group, state).ok_or_else(|| {
+                            Some(seed_fragment(p, group, state, &locations).ok_or_else(|| {
                                 vec!["cross-component incumbent route".to_owned()]
                             })?)
                         }
@@ -726,6 +845,9 @@ pub(super) fn solve(
                     for route in &mut solution.routes {
                         for stop in &mut route.stops {
                             stop.job = group.jobs[stop.job];
+                        }
+                        for visit in &mut route.visits {
+                            visit.location = locations[visit.location];
                         }
                     }
                     Ok::<_, Vec<String>>(solution)
@@ -787,4 +909,103 @@ pub(super) fn solve(
         evaluations,
         workers,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn compact_oracle_preserves_facilities_history_arcs_and_warm_visit_identity() {
+        let p: Problem = serde_json::from_value(json!({
+            "locations":(0..16).map(|i|format!("loc-{i}")).collect::<Vec<_>>(),"resources":["kg"],
+            "travel":{"kind":"synthetic_euclidean","coordinates_m":(0..16).map(|i|[100. * i as f64,0.]).collect::<Vec<_>>(),"speed_mps":100.},
+            "vehicles":[
+                {"id":"excluded","start":0,"end":0,"capacity":[1.],"shift":{"start_s":0.,"end_s":10000.}},
+                {"id":"kept","start":1,"end":3,"capacity":[1.],"visited_locations":[9],"max_places":20,"shift":{"start_s":0.,"end_s":10000.}}
+            ],
+            "jobs":[
+                {"id":"excluded-job","activities":[{"id":"visit","kind":"visit","load_change":[0.],"places":[{"location":2,"windows":[{"start_s":0.,"end_s":10000.}]}]}]},
+                {"id":"kept-job","activities":[{"id":"visit","kind":"visit","load_change":[0.],"places":[{"location":4,"windows":[{"start_s":0.,"end_s":10000.}]},{"location":6,"windows":[{"start_s":0.,"end_s":10000.}]}]}]}
+            ],"required_job_ids":["kept-job"],
+            "fuel_stations":[{"id":"station","location":5,"litres_per_second":1.,"windows":[{"start_s":0.,"end_s":10000.}]}],
+            "rest_areas":[{"id":"rest","location":7}],
+            "conditions":[{"kind":"traffic","arc":[13,15],"start_s":0.,"end_s":10000.,"duration_multiplier":2.}],
+            "driver_policy":{"drivers":[
+                {"id":"d0","working_windows":[{"start_s":0.,"end_s":10000.}]},
+                {"id":"d1","working_windows":[{"start_s":0.,"end_s":10000.}]},
+                {"id":"relief","working_windows":[{"start_s":0.,"end_s":10000.}]}
+            ],"assignments":[
+                {"vehicle_id":"excluded","initial_driver_id":"d0"},
+                {"vehicle_id":"kept","initial_driver_id":"d1","handovers":[{"id":"swap","to_driver_id":"relief","location":11,
+                    "window":{"start_s":100.,"end_s":1000.},"buffer_s":10.,"replacement_ready_at_s":100.}]}
+            ]}
+        })).unwrap();
+        p.validate().unwrap();
+        let group = Component {
+            jobs: vec![1],
+            vehicles: vec![1],
+        };
+        let (local, locations) = derive(&p, &group, 1000);
+        local.validate().unwrap();
+        assert_eq!(locations, vec![1, 3, 4, 5, 6, 7, 9, 11, 13, 15]);
+        let vehicle = &local.vehicles[0];
+        assert_eq!((vehicle.start, vehicle.end), (0, 1));
+        assert_eq!(vehicle.visited_locations, vec![6]);
+        assert_eq!(local.fuel_stations[0].location, 3);
+        assert_eq!(local.rest_areas[0].location, 5);
+        assert_eq!(local.driver_policy.assignments[0].handovers[0].location, 7);
+        assert_eq!(local.conditions[0].arc, Some([8, 9]));
+        assert_eq!(local.jobs[0].activities[0].places[1].location, 4);
+        let original = crate::schedule::schedule(
+            &p,
+            &Network::new(&p),
+            1,
+            &[StopRef {
+                job: 1,
+                activity: 0,
+            }],
+            None,
+        )
+        .unwrap();
+        let retimed = crate::schedule::schedule(
+            &local,
+            &Network::new(&local),
+            0,
+            &[StopRef {
+                job: 0,
+                activity: 0,
+            }],
+            None,
+        )
+        .unwrap();
+        assert_eq!(original.distance_m, retimed.distance_m);
+        assert_eq!(original.duration_s, retimed.duration_s);
+        let state = State {
+            routes: vec![empty_route("excluded"), original],
+            unassigned: vec![0],
+        };
+        let hint = seed_fragment(&p, &group, &state, &locations).unwrap();
+        assert_eq!(
+            hint.routes[0]
+                .visits
+                .iter()
+                .map(|v| v.location)
+                .collect::<Vec<_>>(),
+            vec![0, 2, 1]
+        );
+
+        let mut reload = p.clone();
+        reload.driver_policy.assignments[1].handovers.clear();
+        reload.vehicles[1].reload = Some(Reload {
+            location: Some(12),
+            service_s: 1.,
+            max_trips: Some(2),
+        });
+        let (local, _) = derive(&reload, &group, 1000);
+        local.validate().unwrap();
+        let depot = local.vehicles[0].reload.as_ref().unwrap().location.unwrap();
+        assert_eq!(local.locations[depot], "loc-12");
+    }
 }

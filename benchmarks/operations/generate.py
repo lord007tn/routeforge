@@ -5,7 +5,7 @@ import random
 from pathlib import Path
 
 
-def generate(jobs, trucks, seed, budget_ms):
+def generate(jobs, trucks, seed, budget_ms, delivery_only=False):
     if jobs < 1 or trucks < 1 or budget_ms < 1:
         raise ValueError("positive jobs, trucks and budget required")
     rng = random.Random(seed)
@@ -23,13 +23,19 @@ def generate(jobs, trucks, seed, budget_ms):
         group = i % 5
         x, y = rng.uniform(100, 25000), rng.uniform(100, 25000)
         load = [0, 0, rng.choice([1, 2])] if group < 2 else [rng.randint(20, 80), 1, 0]
-        job = {"id": f"job-{i}", "priority": 1 + i % 3, "activities": [
-            {"id": "pickup", "kind": "pickup", "load_change": load,
-             "places": [place(f"pickup-{i}", [x, y])]},
-            {"id": "drop", "kind": "delivery", "load_change": [-x for x in load],
-             "places": [place(f"drop-{i}", [x + rng.uniform(100, 1000), y + rng.uniform(100, 1000)])]}]}
+        activities = []
+        if not delivery_only:
+            activities.append({"id": "pickup", "kind": "pickup", "load_change": load,
+                "places": [place(f"pickup-{i}", [x, y])]})
+        activities.append({"id": "drop", "kind": "delivery", "load_change": [-x for x in load],
+            "places": [place(f"drop-{i}", [x + rng.uniform(100, 1000), y + rng.uniform(100, 1000)])]})
+        job = {"id": f"job-{i}", "priority": 1 + i % 3, "activities": activities}
+        if delivery_only:
+            job["initial_load"] = load
         if group < 2:
-            job.update(passenger_group="male" if group == 0 else "female", max_ride_time_s=3600)
+            job.update(passenger_group="male" if group == 0 else "female")
+            if not delivery_only:
+                job["max_ride_time_s"] = 3600
         else:
             job["cargo"] = {"class_id": "chemical" if group == 2 else "food", "resource": "kg"}
             if group == 4:

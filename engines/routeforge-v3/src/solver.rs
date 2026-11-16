@@ -155,6 +155,7 @@ pub fn vehicle_eligibility(p: &Problem) -> Vec<Arc<[usize]>> {
 // Share the immutable lists across jobs and workers instead of V * J vectors.
 fn eligibility(p: &Problem) -> Vec<Arc<[usize]>> {
     let mut cache = HashMap::<String, Arc<[usize]>>::new();
+    let mut lists = HashSet::<Arc<[usize]>>::new();
     let driver_groups = crate::drivers::vehicle_group_bits(p);
     let by_id: HashMap<_, _> = p
         .vehicles
@@ -214,7 +215,15 @@ fn eligibility(p: &Problem) -> Vec<Arc<[usize]>> {
                         compatible(p, &p.vehicles[index], job)
                             && driver_groups[index] & group == group
                     });
-                    candidates.into()
+                    // Different quantities can produce the same compatible
+                    // fleet. Share only lists whose actual contents are equal.
+                    if let Some(shared) = lists.get(candidates.as_slice()) {
+                        shared.clone()
+                    } else {
+                        let shared: Arc<[usize]> = candidates.into();
+                        lists.insert(shared.clone());
+                        shared
+                    }
                 })
                 .clone()
         })
@@ -3350,6 +3359,7 @@ pub(crate) fn solve_uncoupled(
             0,
         );
         match first {
+            Some(o) if p.config.max_iterations == 0 && o.state.unassigned.is_empty() => Some(o),
             Some(o) => {
                 let second = decomposition::partition(
                     p,
@@ -3386,7 +3396,10 @@ pub(crate) fn solve_uncoupled(
         // for that the verified parts are published as merged.
         let setup = Duration::from_micros(15 * p.jobs.len() as u64 + 1_000_000);
         match partitioned {
-            Some(o) if search_deadline.saturating_duration_since(Instant::now()) < setup => {
+            Some(o)
+                if (p.config.max_iterations == 0 && o.state.unassigned.is_empty())
+                    || search_deadline.saturating_duration_since(Instant::now()) < setup =>
+            {
                 workers = o.workers;
                 vec![(o.state, o.iterations, o.evaluations)]
             }
@@ -3739,6 +3752,23 @@ mod component_tests {
             now + Duration::from_millis(200)
         );
         assert_eq!(coverage_repair_deadline(end, now, true), now);
+    }
+
+    #[test]
+    fn equal_eligibility_lists_share_storage_without_merging_capacity_rules() {
+        let p: Problem = serde_json::from_value(json!({
+            "locations":["depot","drop"], "resources":["kg"],
+            "travel":{"kind":"synthetic_euclidean","coordinates_m":[[0.,0.],[1.,0.]],"speed_mps":1.},
+            "vehicles":[{"id":"v","start":0,"end":0,"capacity":[3.],"shift":{"start_s":0.,"end_s":100.}}],
+            "jobs":(1..=4).map(|q|json!({"id":format!("j{q}"),"initial_load":[q],
+                "activities":[{"id":"drop","kind":"delivery","load_change":[-q],"places":[{"location":1,"windows":[{"start_s":0.,"end_s":100.}]}]}]})).collect::<Vec<_>>()
+        })).unwrap();
+        p.validate().unwrap();
+        let lists = eligibility(&p);
+        assert_eq!(&*lists[0], &[0]);
+        assert!(Arc::ptr_eq(&lists[0], &lists[1]));
+        assert!(Arc::ptr_eq(&lists[0], &lists[2]));
+        assert!(lists[3].is_empty());
     }
 
     #[test]

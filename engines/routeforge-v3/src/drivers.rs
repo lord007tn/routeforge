@@ -405,6 +405,9 @@ pub(crate) fn calendar(p: &Problem, id: &str) -> Vec<Window> {
     let Some(driver) = p.driver_policy.drivers.iter().find(|d| d.id == id) else {
         return vec![];
     };
+    driver_calendar(driver)
+}
+fn driver_calendar(driver: &Driver) -> Vec<Window> {
     let mut windows = driver.working_windows.clone();
     windows.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
     let mut merged: Vec<Window> = Vec::new();
@@ -460,14 +463,38 @@ pub(crate) struct DriverContext<'a> {
     unmanaged: bool,
 }
 
-fn driver_groups(p: &Problem, id: &str) -> u8 {
-    p.driver_policy
-        .drivers
-        .iter()
-        .find(|d| d.id == id)
-        .map_or(0b111, |d| {
-            crate::model::group_bits(&d.allowed_passenger_groups)
-        })
+/// Resolve a whole fleet without scanning both rosters for each vehicle.
+pub(crate) struct DriverIndex<'a> {
+    p: &'a Problem,
+    assignments: HashMap<&'a str, &'a DriverAssignment>,
+    drivers: HashMap<&'a str, &'a Driver>,
+}
+impl<'a> DriverIndex<'a> {
+    pub fn new(p: &'a Problem) -> Self {
+        Self {
+            p,
+            assignments: p
+                .driver_policy
+                .assignments
+                .iter()
+                .map(|a| (a.vehicle_id.as_str(), a))
+                .collect(),
+            drivers: p
+                .driver_policy
+                .drivers
+                .iter()
+                .map(|d| (d.id.as_str(), d))
+                .collect(),
+        }
+    }
+    pub fn context(&self, v: &Vehicle) -> DriverContext<'a> {
+        DriverContext::resolved(
+            self.p,
+            v,
+            self.assignments.get(v.id.as_str()).copied(),
+            |id| self.drivers.get(id).copied(),
+        )
+    }
 }
 
 /// Per vehicle, the passenger groups at least one of its drivers may carry.
@@ -506,7 +533,16 @@ pub(crate) fn vehicle_group_bits(p: &Problem) -> Vec<u8> {
 }
 impl<'a> DriverContext<'a> {
     pub fn new(p: &'a Problem, v: &Vehicle) -> Self {
-        let assignment = assignment(p, v);
+        Self::resolved(p, v, assignment(p, v), |id| {
+            p.driver_policy.drivers.iter().find(|d| d.id == id)
+        })
+    }
+    fn resolved(
+        p: &'a Problem,
+        v: &Vehicle,
+        assignment: Option<&'a DriverAssignment>,
+        driver: impl Fn(&str) -> Option<&'a Driver>,
+    ) -> Self {
         let ids: Vec<_> = assignment
             .into_iter()
             .flat_map(|a| {
@@ -514,17 +550,24 @@ impl<'a> DriverContext<'a> {
                     .chain(a.handovers.iter().map(|h| h.to_driver_id.as_str()))
             })
             .collect();
-        let windows = ids.iter().map(|id| calendar(p, id)).collect();
-        let groups = ids.iter().map(|id| driver_groups(p, id)).collect();
+        let windows = ids
+            .iter()
+            .map(|id| driver(id).map_or_else(Vec::new, driver_calendar))
+            .collect();
+        let groups = ids
+            .iter()
+            .map(|id| {
+                driver(id).map_or(0b111, |d| {
+                    crate::model::group_bits(&d.allowed_passenger_groups)
+                })
+            })
+            .collect();
         let rest = if ids.is_empty() {
             vec![v.rest.clone()]
         } else {
             ids.iter()
                 .map(|id| {
-                    p.driver_policy
-                        .drivers
-                        .iter()
-                        .find(|d| d.id == *id)
+                    driver(id)
                         .and_then(|d| d.rest.clone())
                         .or_else(|| v.rest.clone())
                 })

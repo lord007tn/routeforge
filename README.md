@@ -25,6 +25,23 @@ publishes is replayed by an independent verifier that does not trust the search.
 
 ## Results
 
+**Synthetic construction scale (29 October 2026)**: the three completion profiles
+cover every required stop on all three seeds at each ascending rung from 10
+through one million, with fresh replay.
+The million-scale results use a 16-worker allowance:
+
+| Target | Input jobs / stops / vehicles | Occupied routes | Solve process wall s |
+|---|---|---|---|
+| One fleet run | 500,000 / 1,000,000 / 62,500 | 31,612–31,646 | 16.279–17.671 |
+| Equal fleet/routes | 1,000,000 / 1,000,000 / 1,000,000 | 1,000,000 | 67.521–87.608 |
+| One long route | 500,000 / 1,000,000 / 1 | 1 | 17.869–23.890 |
+
+These are cold construction/coverage measurements on fictional planar travel.
+The one-route case uses a hypothetical long horizon: service alone takes about
+347 days. The separate 12-hour control correctly remains partial. Production
+capacity and cost optimality are unmeasured.
+[All 120 observations, identities, retained failures and limits](docs/results/2026-10-29-million/README.md).
+
 **Operational scale (0.6.0)**: 51 of 51 three-seed solve/replan outputs cover every
 required job and pass fresh replay. A four-stop limit forces **5,000 occupied
 vehicles (3,000 cargo trucks and 2,000 minibuses)** for **10,000 pickup/delivery jobs (20,000 stops)**; all three seeds
@@ -77,7 +94,7 @@ job; without reloads OR-Tools and VROOM fill each van once. PyVRP, which plans
 reloads and prices, serves as many jobs at 250 and 500; under the declared prices
 RouteForge's plans cost 4–10% less, and at 1,000 jobs it serves 25 more.
 
-**Scale** (live requests with road matrices and the full constraint mix, 20 s on
+**Earlier scale (0.5.0)** (live requests with road matrices and the full constraint mix, 20 s on
 one core): every job at 5,000 stops, all but two at 10,000, 99.4% at 25,000
 ([fleet runs](docs/results/0.5.0/fleet-serial.csv), level with 0.4.0). With 16
 workers, spatial partitions serve 82% of a 250,000-stop, 68% of a 500,000-stop

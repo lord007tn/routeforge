@@ -22,7 +22,7 @@ fn check_load(
     load: &[f64],
     groups: &[f64; 3],
     own: &HashMap<usize, Vec<f64>>,
-    cargo_jobs: &[usize],
+    cargo_jobs: &HashSet<usize>,
     errors: &mut Vec<String>,
 ) {
     push(
@@ -90,6 +90,7 @@ pub fn verify(p: &Problem, s: &Solution) -> Result<(), Vec<String>> {
 pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<String>> {
     p.validate()?;
     let net = Network::new(p);
+    let driver_roster = crate::drivers::DriverIndex::new(p);
     let vehicle_by_id: HashMap<_, _> = p.vehicles.iter().map(|v| (v.id.as_str(), v)).collect();
     let job_by_id: HashMap<_, _> = p
         .jobs
@@ -152,11 +153,6 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
         let mut groups = [0.; 3];
         let seats = p.seat_dimension();
         let mut own = HashMap::new();
-        let cargo_jobs: Vec<_> = jobs
-            .iter()
-            .copied()
-            .filter(|&job| p.jobs[job].cargo.is_some())
-            .collect();
         // Multi-trip routes: reload visits open trips; a job's depot goods are
         // loaded when the trip of its first activity starts.
         let mut stop_trip = Vec::with_capacity(route.stops.len());
@@ -255,9 +251,23 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
             own.insert(j, x);
         }
         let mut reloads = 0usize;
+        let mut cargo_jobs: HashSet<_> = jobs
+            .iter()
+            .copied()
+            .filter(|&j| {
+                p.jobs[j].cargo.as_ref().is_some_and(|cargo| {
+                    let d = p
+                        .resources
+                        .iter()
+                        .position(|r| r == &cargo.resource)
+                        .expect("validated resource");
+                    own[&j][d] > EPS
+                })
+            })
+            .collect();
         check_load(p, v, &load, &groups, &own, &cargo_jobs, &mut errors);
         let initial = &route.visits[0];
-        let drivers = crate::drivers::DriverContext::new(p, v);
+        let drivers = driver_roster.context(v);
         let mut driver_index = 0;
         let mut rest_clock = drivers.rest_clock(0);
         let onboard_groups = |groups: &[f64; 3]| {
@@ -506,6 +516,18 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                         own_load[d] += a.load_change[d];
                         load[d] += a.load_change[d];
                     }
+                    if let Some(cargo) = &job.cargo {
+                        let d = p
+                            .resources
+                            .iter()
+                            .position(|r| r == &cargo.resource)
+                            .expect("validated resource");
+                        if own_load[d] > EPS {
+                            cargo_jobs.insert(r.job);
+                        } else {
+                            cargo_jobs.remove(&r.job);
+                        }
+                    }
                     push(
                         &mut errors,
                         own_load.iter().all(|x| *x >= -EPS),
@@ -611,6 +633,9 @@ pub fn replay_metrics(p: &Problem, s: &Solution) -> Result<ReplayMetrics, Vec<St
                                     load[d] += x[d];
                                 }
                                 own.insert(j, x);
+                                if p.jobs[j].cargo.is_some() {
+                                    cargo_jobs.insert(j);
+                                }
                             }
                         }
                         check_load(p, v, &load, &groups, &own, &cargo_jobs, &mut errors);

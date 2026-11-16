@@ -31,6 +31,18 @@ route-wide coverage. The application still owns durable authenticated input
 ordering, freshness, physical recovery and current-revision publication. Future
 scheduled capacity changes, arbitrary convoys and transfer networks remain gaps.
 
+### 29 October scale extension
+
+The [ascending matrix](../../docs/results/2026-10-29-million/README.md) records
+three seeds at each rung from 10 through one million for a balanced mixed fleet,
+equal fleet/occupied-route counts, one hypothetical long route and a 12-hour
+overload control. All three positive profiles achieve complete replayed coverage;
+overload plans remain explicitly partial and nondispatchable. These are synthetic
+cold construction/coverage results. They do not establish million-scale live
+updates, real-road ingestion, full statutory duty compliance, global optimality
+or completion of the earlier tight transfer/exposure cohort. Earlier incomplete
+attempts and the corrected 250k timeout remain retained evidence.
+
 ## Invariants for every candidate
 
 1. Hard physical constraints precede coverage, profit and cost. Every emitted

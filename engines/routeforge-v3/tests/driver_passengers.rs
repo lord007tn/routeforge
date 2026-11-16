@@ -70,7 +70,7 @@ fn a_driver_limited_to_male_riders_leaves_a_female_rider_unassigned() {
 
 #[test]
 fn female_riders_go_to_the_bus_whose_driver_may_carry_them() {
-    let p = problem(
+    let mut p = problem(
         vec![bus("bus-a"), bus("bus-b")],
         vec![
             driver("dan", Some(&["male"]), [0., 3000.]),
@@ -87,6 +87,9 @@ fn female_riders_go_to_the_bus_whose_driver_may_carry_them() {
             rider("m2", "male", 2, 3, [0., 1000.]),
         ],
     );
+    // Roster order is unrelated to vehicle/driver identity.
+    p.driver_policy.drivers.reverse();
+    p.driver_policy.assignments.reverse();
     let s = solve(&p).unwrap();
     verify(&p, &s).unwrap();
     assert!(s.unassigned.is_empty(), "{:?}", s.unassigned);
@@ -94,7 +97,13 @@ fn female_riders_go_to_the_bus_whose_driver_may_carry_them() {
     assert_eq!(owner(&s, &p, "f2"), Some("bus-b"));
     // The same plan is invalid once erin may no longer carry female riders.
     let mut changed = p.clone();
-    changed.driver_policy.drivers[1].allowed_passenger_groups = vec![PassengerGroup::Male];
+    changed
+        .driver_policy
+        .drivers
+        .iter_mut()
+        .find(|d| d.id == "erin")
+        .unwrap()
+        .allowed_passenger_groups = vec![PassengerGroup::Male];
     let errors = verify(&changed, &s).unwrap_err();
     assert!(
         errors
