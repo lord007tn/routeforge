@@ -1,0 +1,18 @@
+# All-occupied fleet stress
+
+Synthetic all-occupied active vehicles at explicit current road nodes. Ten observed onboard deliveries per vehicle, pinned owners, locked next activity, changed traffic/weather and a second epoch with actual first deliveries completed plus new pickup/drop bookings.
+
+Engine SHA256 `cd714cb3a4b8e7a543eaced61a051d3cbe2768236566dbd54d092d8e3f398f86`; CPU affinity `16-19`; 8 GiB address-space guard and 60-second hard process wall guard.
+
+| Active vehicles | Initial outstanding activities | Epoch | Remaining requests | Served | Required served | Dispatchable | Prep ms | Solver call ms | Replay ms | Full process s | Peak MiB | External validation |
+|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---|
+| 1000 | 10000 | 1 | 10000 | 10000 | 10000/10000 | True | 34 | 129 | 9 | 0.487 | 101.0 | True |
+| 1000 | 10000 | 2 | 9010 | 9010 | 9000/9000 | True | 32 | 4776 | 8 | 5.054 | 134.5 | True |
+| 10000 | 100000 | 1 | 100000 | 100000 | 100000/100000 | True | 487 | 1115 | 216 | 3.848 | 856.0 | True |
+| 10000 | 100000 | 2 | 90100 | 90100 | 90000/90000 | True | 536 | 5247 | 228 | 8.020 | 954.7 | True |
+
+All vehicles have departed and hold positive observed cargo. Every existing delivery is pinned to its actual owner and required; every vehicle has an accepted next stop. ID-only hints are never counted as feasible plans before the engine reschedules them and external validation succeeds.
+
+The workload is deliberately partitioned by physical onboard ownership. It tests large active state and constraint processing, not difficult cross-fleet reassignment quality. Travel, road-node positions, congestion and rain are synthetic. Both epochs occur at safe service boundaries; arbitrary interruption during service remains unsupported.
+
+The solver-call timing includes its own validation, eligibility/seed setup, search and final checks; the separate replay column is an additional in-library verifier. Full process wall also includes parsing and output serialization. External validation is a separately measured process. A 5-second configured solver budget is not a guaranteed end-to-end deadline.

@@ -1,0 +1,2 @@
+suite,case,engine,seed,budget_s,jobs,served,used_vehicles,distance_m,total_wall_cap_s,allowed_cpus,objective_cost,wall_s,cpu_s,max_rss_mib,outcome,final_replay_valid,binary_sha256,package_version,input_sha256,evidence
+extended-large90,ghent1-10000-customers-500-vehicles,pyvrp-direct,42,30.0,10000,10000,487,491568.0,90.0,1,,53.980290255,52.74,2367.5703125,validated,True,,0.14.0,526e22f3011c18ddd138d139a8342decb195bddcf4169c6d89afead0e5ca7f20,results/extended-large90/ghent1-10000-customers-500-vehicles--pyvrp--seed42/result.json
