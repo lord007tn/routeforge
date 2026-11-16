@@ -1,7 +1,2 @@
 # Retained source identities describe exact bytes, including line endings.
 * -text
-baselines/** linguist-vendored=true
-experiments/** linguist-vendored=true
-results/** linguist-documentation=true
-docs/SNAPSHOT.json linguist-generated=true
-ARTIFACTS.json linguist-generated=true

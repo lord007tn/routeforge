@@ -111,7 +111,7 @@ Jobs whose previous vehicle is gone, unavailable or no longer eligible move
 freely. The order of stops on a vehicle is not priced; `changed_successors`
 still reports it. Interchangeable vehicles count as different vehicles. The
 scheduler path (`ROUTEFORGE_KERNEL=0`) does not apply the price.
-[Measured effect](../../docs/results/2026-11-15-stability/README.md).
+[Measured effect](../../docs/results/0.7.0/README.md).
 
 Commands execute sequentially under a single owner. A host supplies durable
 events, process supervision/coalescing and atomic compare-and-publish of the

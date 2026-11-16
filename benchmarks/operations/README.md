@@ -3,7 +3,9 @@
 Measured outcomes, exact identities and retained failed attempts are in the
 [29 October results](../../docs/results/2026-10-29-million/README.md). Matched
 before/after search and event-revision runs are in the
-[13 November results](../../docs/results/2026-11-13-search/README.md).
+[13 November results](../../docs/results/2026-11-13-search/README.md); replan
+stability and travel-matrix fleets in the
+[0.7.0 results](../../docs/results/0.7.0/README.md).
 `validate-summary` reports the verified `objective_cost`, so two builds can be
 compared on cost without decoding their plans.
 
@@ -115,6 +117,18 @@ including a solver wrapped by GNU time, before starting another arm.
 For multiple workers use `--parallelism 16 --cpu-set 2-17` in place of `--cpu`.
 This changes the resource allowance and must not be compared to a one-core run
 as a solver-only speed improvement. Each arm records output and replay hashes.
+
+`--road-sites N` (`roads.py`) snaps every stop of a generated fleet to one of
+`N` shared sites and replaces the planar travel by a directed travel matrix:
+1.2 to 1.5 times the straight line, different in each direction, at 9 to
+13 m/s. Many stops then share a location, as orders share addresses. The matrix
+is fictional, not a road network; it grows with `N` squared (5,000 sites are
+about 450 MB of JSON).
+
+`--reassignment-cost X` sets `config.reassignment_cost` for the replans of a
+`--dynamic` run (`0` switches the stability preference off; omitted, the engine
+uses its default). Replan rows record `reassigned_jobs`, `changed_successors`
+and the verified `objective_cost`.
 
 `scale.py` runs a cold ladder up to one million activities, in serial subprocesses
 so Python's previous fixture and output are released between sizes. Its default

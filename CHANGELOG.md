@@ -3,9 +3,80 @@
 All notable changes to the RouteForge engine (`engines/routeforge-v3`). Dates are
 UTC. Measured results live in [docs/results](docs/results/).
 
-## Unreleased
+## 0.7.0 — 2026-11-16
+
+Measured on matched inputs, budgets and CPUs against the build of the
+13 November results: [plan stability, travel-matrix fleets, planar search and
+time limits](docs/results/0.7.0/README.md).
+
+### Plan stability
+
+- A replan that starts from a previous plan prefers each job's vehicle in that
+  plan. The fleet kernel's search pays `config.reassignment_cost` objective
+  units for every job it serves on another vehicle; absent, a `replan` uses a
+  tenth of the previous plan's mean cost per job (`improve` uses none), and `0`
+  switches the preference off. The price is never part of a reported cost and
+  never outranks coverage. It follows the request into parallel parts, and a
+  priced hybrid replan now continues in the kernel from a complete plan.
+- With the default price a replan moves 84% fewer jobs to another vehicle at
+  100,000 stops (23,501 instead of 148,855 over six event revisions) and 77%
+  fewer at 10,000 stops (three seeds), for 0.5–1.0% higher cost and unchanged
+  coverage. With the price set to zero 0.7.0 moves as many jobs as before. On
+  the two frozen road requests a second revision moves 79–412 jobs instead of
+  367–1,219, within 0.6% of the cost. On a generated matrix fleet the price
+  costs 0.9–3.3%.
+- The order of stops on a vehicle is not priced and still changes; the audit's
+  `changed_successors` reports it.
+
+### Travel-matrix requests
+
+- Index travel-matrix fleets of more than 300 vehicles and 2,000 jobs or more:
+  each location ranks its nearest locations on first use; related jobs come
+  from those, and the closest routes are found without scoring the whole
+  fleet. Smaller fleets rank and screen exactly, as before.
+- Parallel parts of a matrix request carry only their own sub-matrix.
+- On several workers, a matrix request of 2,000 to 60,000 jobs that searches is
+  probed: parallel parts construct plans without searching (0.1–0.2 s). When
+  they serve every job the fleet has slack, and the request runs pure in those
+  parts; otherwise it runs as before, without parts. A first round of parts
+  that leaves work unserved is followed by one kernel over the whole fleet
+  instead of a second round.
+- Generated matrix fleets (three seeds, 16 workers): 38–45% lower verified cost
+  at 25,000 stops, 38–41% at 50,000 and 46–47% at 100,000, all plans complete.
+  On the two frozen road requests, whose fleets have almost no slack, the probe
+  keeps the earlier path and cost and coverage are level within the spread of
+  repeated runs: no gain is claimed there.
+
+### Defaults and time limits
+
+- `ROUTEFORGE_KERNEL` unset now means `auto`: the engine picks hybrid or the
+  pure fleet kernel per request. `0` selects the scheduler path alone. The
+  test suite runs in three modes (unset, `0`, `1`).
+- The kernel keeps back 40 µs per job for publication (before: 32 µs) and
+  extends that reserve when its first replay of a loaded plan shows a slower
+  or busier host. Solver time exceeded the limit in none of 30 cold runs from
+  1,000 to one million stops (the build before: 2 of 30, by up to 39 s at one
+  million stops), and in 2 of 6 priced replans of a matrix fleet. Budgets stay
+  cooperative.
+- Planar search is unchanged: verified cost is level with the build before at
+  every size of the 13 November ladder (−0.3% to +0.4% by seed).
+
+### Benchmarks and repository
+
+- `benchmarks/operations/run.py`: `--road-sites` snaps a generated fleet to
+  shared sites on a fictional directed travel matrix, `--reassignment-cost`
+  sets the replan price, and replan rows record the verified objective cost.
+- Local validation: 397 engine tests in each of the three kernel modes, 20
+  saved-ingestion, 14 business, 7 provider and 29 benchmark and tool tests
+  pass, plus formatting and release Clippy with warnings denied on all three
+  crates.
+- Published benchmark manifests name a placeholder user and work directory
+  instead of the benchmark host's.
 
 ### Search at scale
+
+Measured on 13 November, before the reassignment price and the matrix work
+above.
 
 - Index planar requests of 2,000 jobs or more with a bucket grid over job
   anchors and route stops. The fleet kernel takes related jobs and the 24
@@ -24,7 +95,8 @@ UTC. Measured results live in [docs/results](docs/results/).
 - `ROUTEFORGE_KERNEL=auto` runs the pure kernel on indexed planar requests; the
   path-cover hybrid it chose up to 15,000 jobs cost 1–16% more there.
 - Keep back 32 µs per job (before: 5 µs) for publication and verification.
-  Solver time still exceeds the limit in 5 of 21 measured runs (before: 10).
+  Solver time still exceeded the limit in 5 of 21 runs measured then (before:
+  10).
 - `validate-summary` reports the verified objective cost.
 - Measured on matched inputs, budgets and CPUs against the build before these
   changes, three seeds, 16 workers: verified cost is unchanged at 1,000 stops
@@ -32,10 +104,9 @@ UTC. Measured results live in [docs/results](docs/results/).
   at 100,000, 3% at 250,000 and 2–3% at one million stops. All 42 plans are
   complete and pass both builds' verifiers. In serial event revisions at
   100,000 stops the plans after an accident and after absent drivers miss 0
-  and 10 required jobs instead of 3,889 and 6,977. Replans move far more jobs
-  between vehicles than before (35–54% per revision at 100,000 stops); there is
-  no price on reassignment yet. Road-matrix requests are unchanged and were
-  not remeasured.
+  and 10 required jobs instead of 3,889 and 6,977. Those replans moved far more
+  jobs between vehicles than before (35–54% per revision at 100,000 stops),
+  which the reassignment price above now bounds.
   [Measurements and limits](docs/results/2026-11-13-search/README.md).
 
 ### Million-scale construction
