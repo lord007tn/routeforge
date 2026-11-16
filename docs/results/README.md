@@ -1,0 +1,29 @@
+# Results
+
+Measured results by release or date. Each folder states its inputs, budgets,
+hardware, what was verified and what the numbers do not show.
+
+| Folder | Contents |
+|---|---|
+| [0.7.0](0.7.0/README.md) | Plan stability in replans, travel-matrix fleets, planar ladder and time limits |
+| [2026-11-13-search](2026-11-13-search/README.md) | Indexed search from 1,000 to one million stops, event replanning |
+| [2026-10-29-million](2026-10-29-million/README.md) | Cold planning through one million stops, vehicles and routes |
+| [0.6.0](0.6.0/README.md) | Operational replanning, weighted priorities, expanded fleet benchmarks |
+| [0.5.0](0.5.0/) | Rich city and regional scenarios |
+| [2026-10-24](2026-10-24/) | Coverage, scale ladder and kernel constraints before 0.5.0 |
+
+## Commit ids
+
+The repository history was rewritten before publication to remove local file
+paths and unpublished third-party material. The commit ids in these folders
+(`source_commit` fields, manifests and prose) were replaced with the ids of the
+same commits in the published history. The engine sources
+(`engines/routeforge-v3/src`) of each published commit are byte-identical to
+the ones that were measured; the scrub touched documents, manifests and a
+legacy format converter only.
+
+## Raw outputs
+
+Plans, logs and replay outputs are not kept. Every result row records the
+SHA-256 of its input and output, so a rerun on the cited commit can be compared
+by hash where the run is deterministic, and by the reported measures otherwise.

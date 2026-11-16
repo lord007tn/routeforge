@@ -60,8 +60,19 @@ jobs:
         with:
           python-version: "3.12"
       - name: Byte-compile benchmark and tool scripts
-        run: python -m compileall -q benchmarks tools integrations/providers
+        run: python -m compileall -q benchmarks tools integrations/providers engines/routeforge-v3/tools
+      - name: Engine adapters
+        run: python -m unittest discover -s engines/routeforge-v3/tests -p 'test_*.py'
       - name: Provider acquisition boundaries
         run: python -m unittest discover -s integrations/providers -p 'test_*.py'
       - name: Benchmark timeout isolation
         run: python -m unittest discover -s benchmarks/operations -p 'test_*.py'
+      - name: Scale ladder supervisor
+        run: python -m unittest discover -s tools -p 'test_*.py'
+      - name: Research generators and checkers
+        run: |
+          for suite in research/fleet-quality-2026-10-19/scenarios research/fleet-quality-2026-10-19/benchmark \
+              research/fleet-business-2026-10-19/scenarios research/fleet-coverage-2026-10-21/benchmark \
+              research/fleet-operations-2026-10-19/benchmark; do
+            python -m unittest discover -s "$suite" -p 'test_*.py'
+          done

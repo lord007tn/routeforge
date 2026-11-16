@@ -1,8 +1,8 @@
 # RouteForge 0.7.0: plan stability and travel-matrix fleets — 16 November 2026
 
 The same requests, budgets and CPUs for two builds: the build of the
-[13 November results](../2026-11-13-search/README.md) (`7697eec`, "old") and
-0.7.0 (`4c70da6`, "new"). Three questions:
+[13 November results](../2026-11-13-search/README.md) (`bc9901c`, "old") and
+0.7.0 (`6c0d166`, "new"). Three questions:
 
 1. How many jobs does a replan move to another vehicle, and what does keeping
    them cost?
@@ -259,8 +259,8 @@ development (one seed each; not in the CSV files):
   The price is per job and vehicle; interchangeable vehicles count as
   different vehicles, and a changed stop order is free.
 
-Raw receipts remain outside Git on the benchmark host
-(`~/rf/final-20261115/final-4c70da6…`). Reproduce one arm with
+Raw outputs are not kept. The CSVs record the SHA-256 of every input and output, and the
+commit ids are those of the published history (see [the note on commit ids](../README.md)). Reproduce one arm with
 [`benchmarks/operations/run.py`](../../../benchmarks/operations/README.md):
 
 ```sh

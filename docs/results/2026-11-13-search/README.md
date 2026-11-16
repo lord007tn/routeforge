@@ -1,7 +1,7 @@
 # Search at scale and event replanning — 13 November 2026
 
 The same requests, budgets and CPUs for two builds: the million-scale release
-candidate (`a6948c1`, "old") and the indexed kernel (`7697eec`, "new"). 42/42
+candidate (`d413c90`, "old") and the indexed kernel (`bc9901c`, "new"). 42/42
 ladder outputs are complete and pass replay by their own build and by the
 other build's verifier. These are fictional planar fleets; they measure search
 progress in a fixed budget, not optimality and not road-network capacity.
@@ -117,8 +117,8 @@ the host. Budgets remain cooperative, not hard deadlines.
   million-scale event replanning remain unmeasured.
 - No optimality or cross-solver claim follows from these runs.
 
-Raw receipts remain outside Git on the benchmark host (`~/rf/quality-20261113`)
-(`final-7697eec`, `dyn-final-7697eec`). Reproduce one arm with
+Raw outputs are not kept. The CSVs record the SHA-256 of every input and output, and the
+commit ids are those of the published history (see [the note on commit ids](../README.md)). Reproduce one arm with
 [`benchmarks/operations/run.py`](../../../benchmarks/operations/README.md):
 
 ```sh

@@ -72,6 +72,16 @@ time limits](docs/results/0.7.0/README.md).
   crates.
 - Published benchmark manifests name a placeholder user and work directory
   instead of the benchmark host's.
+- The repository history was rewritten before publication: local file paths
+  and unpublished third-party material are gone from every commit, and result
+  files cite the published commit ids
+  ([note](docs/results/README.md)). Engine sources are unchanged in every
+  commit.
+- Removed the converter and exporter for a third-party text format. The nine
+  small acceptance fixtures are canonical JSON
+  (`engines/routeforge-v3/tests/fixtures/acceptance`).
+- `research/history` gains the report archive of the rounds before 0.4.0
+  ([index](research/history/benchmark-retention-2026-11-04/README.md)).
 
 ### Search at scale
 

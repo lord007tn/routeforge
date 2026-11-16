@@ -1,7 +1,7 @@
 {
   "single-route/10": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -11,7 +11,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -50,7 +50,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -60,7 +60,7 @@
   },
   "single-route-day/10": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -70,7 +70,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -109,7 +109,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -119,7 +119,7 @@
   },
   "balanced-fleet/10": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -129,7 +129,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -168,7 +168,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -178,7 +178,7 @@
   },
   "fleet-routes/10": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -188,7 +188,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -227,7 +227,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -237,7 +237,7 @@
   },
   "single-route/100": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -247,7 +247,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -286,7 +286,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -296,7 +296,7 @@
   },
   "single-route-day/100": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -306,7 +306,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -345,7 +345,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -355,7 +355,7 @@
   },
   "balanced-fleet/100": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -365,7 +365,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -404,7 +404,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -414,7 +414,7 @@
   },
   "fleet-routes/100": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -424,7 +424,7 @@
     "process_timeout_s": 62.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -463,7 +463,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -473,7 +473,7 @@
   },
   "single-route/1000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -483,7 +483,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -522,7 +522,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -532,7 +532,7 @@
   },
   "single-route-day/1000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -542,7 +542,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -581,7 +581,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -591,7 +591,7 @@
   },
   "balanced-fleet/1000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -601,7 +601,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -640,7 +640,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -650,7 +650,7 @@
   },
   "fleet-routes/1000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -660,7 +660,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -699,7 +699,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -709,7 +709,7 @@
   },
   "single-route/10000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -719,7 +719,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -758,7 +758,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -768,7 +768,7 @@
   },
   "single-route-day/10000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -778,7 +778,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -817,7 +817,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -827,7 +827,7 @@
   },
   "balanced-fleet/10000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -837,7 +837,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -876,7 +876,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -886,7 +886,7 @@
   },
   "fleet-routes/10000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -896,7 +896,7 @@
     "process_timeout_s": 80.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -935,7 +935,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -945,7 +945,7 @@
   },
   "single-route/25000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -955,7 +955,7 @@
     "process_timeout_s": 90.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -994,7 +994,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1004,7 +1004,7 @@
   },
   "single-route-day/25000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1014,7 +1014,7 @@
     "process_timeout_s": 90.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -1053,7 +1053,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1063,7 +1063,7 @@
   },
   "balanced-fleet/25000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1073,7 +1073,7 @@
     "process_timeout_s": 90.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -1112,7 +1112,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1122,7 +1122,7 @@
   },
   "fleet-routes/25000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1132,7 +1132,7 @@
     "process_timeout_s": 90.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -1171,7 +1171,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1181,7 +1181,7 @@
   },
   "single-route/50000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1191,7 +1191,7 @@
     "process_timeout_s": 100.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -1230,7 +1230,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1240,7 +1240,7 @@
   },
   "single-route-day/50000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1250,7 +1250,7 @@
     "process_timeout_s": 100.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -1289,7 +1289,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1299,7 +1299,7 @@
   },
   "balanced-fleet/50000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1309,7 +1309,7 @@
     "process_timeout_s": 100.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -1348,7 +1348,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1358,7 +1358,7 @@
   },
   "fleet-routes/50000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1368,7 +1368,7 @@
     "process_timeout_s": 100.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -1407,7 +1407,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1417,7 +1417,7 @@
   },
   "single-route/100000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1427,7 +1427,7 @@
     "process_timeout_s": 120.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -1466,7 +1466,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1476,7 +1476,7 @@
   },
   "single-route-day/100000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1486,7 +1486,7 @@
     "process_timeout_s": 120.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -1525,7 +1525,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1535,7 +1535,7 @@
   },
   "balanced-fleet/100000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1545,7 +1545,7 @@
     "process_timeout_s": 120.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -1584,7 +1584,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1594,7 +1594,7 @@
   },
   "fleet-routes/100000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1604,7 +1604,7 @@
     "process_timeout_s": 120.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -1643,7 +1643,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1653,7 +1653,7 @@
   },
   "single-route/250000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1663,7 +1663,7 @@
     "process_timeout_s": 180.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -1702,7 +1702,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1712,7 +1712,7 @@
   },
   "single-route-day/250000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1722,7 +1722,7 @@
     "process_timeout_s": 180.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -1761,7 +1761,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1771,7 +1771,7 @@
   },
   "balanced-fleet/250000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1781,7 +1781,7 @@
     "process_timeout_s": 180.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -1820,7 +1820,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1830,7 +1830,7 @@
   },
   "fleet-routes/250000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1840,7 +1840,7 @@
     "process_timeout_s": 180.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -1879,7 +1879,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1889,7 +1889,7 @@
   },
   "single-route/500000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1899,7 +1899,7 @@
     "process_timeout_s": 300.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -1938,7 +1938,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -1948,7 +1948,7 @@
   },
   "single-route-day/500000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -1958,7 +1958,7 @@
     "process_timeout_s": 300.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -1997,7 +1997,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -2007,7 +2007,7 @@
   },
   "balanced-fleet/500000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -2017,7 +2017,7 @@
     "process_timeout_s": 300.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -2056,7 +2056,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -2066,7 +2066,7 @@
   },
   "fleet-routes/500000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -2076,7 +2076,7 @@
     "process_timeout_s": 300.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -2115,7 +2115,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -2125,7 +2125,7 @@
   },
   "single-route/1000000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -2135,7 +2135,7 @@
     "process_timeout_s": 540.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route",
@@ -2174,7 +2174,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -2184,7 +2184,7 @@
   },
   "single-route-day/1000000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -2194,7 +2194,7 @@
     "process_timeout_s": 540.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "single-route-day",
@@ -2233,7 +2233,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -2243,7 +2243,7 @@
   },
   "balanced-fleet/1000000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -2253,7 +2253,7 @@
     "process_timeout_s": 540.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "balanced-fleet",
@@ -2292,7 +2292,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -2302,7 +2302,7 @@
   },
   "fleet-routes/1000000": {
     "binary_sha256": "214b2ddcd56aec081bdf94ebd31e0deaeac80673314ae022709433b47d60c874",
-    "source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "source_dirty": false,
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu": null,
@@ -2312,7 +2312,7 @@
     "process_timeout_s": 540.0,
     "parallelism": 16,
     "cpu_set": "2-17",
-    "binary_source_revision": "58ab46a78a76732ef2d58b8603ccdd6417b1e589",
+    "binary_source_revision": "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74",
     "max_iterations": 0,
     "max_stops_per_truck": null,
     "profile": "fleet-routes",
@@ -2351,7 +2351,7 @@
       "--git",
       "git.exe",
       "--binary-source-revision",
-      "58ab46a78a76732ef2d58b8603ccdd6417b1e589"
+      "70609bb0b9eb0c4c18b44d8c7c2d8ce2e3bfda74"
     ],
     "source_files_sha256": {
       "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",

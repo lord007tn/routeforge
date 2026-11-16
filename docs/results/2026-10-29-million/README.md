@@ -30,10 +30,10 @@ Cells show completed seeds / three, then median external solve-process seconds. 
 
 ## Correctness and cleanup
 
-- Final local gate at source `58ab46a`: 387 engine tests pass with the kernel unset and 387 pass with kernel 1; 20 saved-ingestion, 14 business, 7 provider and 3 benchmark tests pass. Formatting, release all-target Clippy with `-D warnings` for all three crates and Python byte compilation pass.
+- Final local gate at source `70609bb`: 387 engine tests pass with the kernel unset and 387 pass with kernel 1; 20 saved-ingestion, 14 business, 7 provider and 3 benchmark tests pass. Formatting, release all-target Clippy with `-D warnings` for all three crates and Python byte compilation pass.
 - Boundary regressions cover insertion beyond 65,535 stops, required work opening an empty eligible vehicle after exposure misses, reachable refuelling hidden by unreachable candidates, cargo carry/detour replay, reordered driver IDs, compact-oracle location restoration, eligibility storage without capacity leakage and rejection of a tampered CLI summary.
 - A pre-fix full run hit an existing 100 ms functional-test allowance under load. Only that cargo-repair fixture allowance changed to 1 second; its exact coverage, cargo and cost assertions remain. Production search budgets were not changed by that test edit.
-- Cleanup reviewed all task-owned source, tests, CI and benchmark hunks against `619010d`, including committed work. No additional actionable slop was found after the partition and fuel-candidate corrections. Final correctness checks above passed; no application deployment or billable Google execution was performed.
+- Cleanup reviewed all task-owned source, tests, CI and benchmark hunks against `0205373`, including committed work. No additional actionable slop was found after the partition and fuel-candidate corrections. Final correctness checks above passed; no application deployment or billable Google execution was performed.
 - Retained final check log SHA256: `c36f9db20c088a268647ed05d3c5525516fb2e30bf69a725d7fa87d1a27e2210`. The source diff secret scan covered seven task commits and 74,637 bytes with no findings; the final documentation diff is scanned again before PR publication.
 
 ## Meaning and limits
@@ -54,17 +54,17 @@ Cells show completed seeds / three, then median external solve-process seconds. 
 - Solve wall includes native JSON decoding, validation, construction, publication and output writing. Generation, input serialization/hash and fresh replay are separately recorded. `pipeline_wall_s` excludes fixture generation, final integrity rehash and receipt writing. Python peak RSS is cumulative per three-seed supervisor, not native RSS and not simultaneous total RSS.
 - `validate-summary` performs full independent replay before returning counts. Input bytes are rehashed after each arm. [results.csv](results.csv) retains coverage, timing, occupancy and input/output/replay SHA256. [manifests.json](manifests.json) pins source, binary, runner hashes, budgets and environment.
 
-- All 120 input SHA256 values match the preceding `6bec0a1` matrix, including every million-stop single-route seed. The fuel correction was measured on unchanged requests and budgets; its coverage gain was not obtained by weakening the workload.
+- All 120 input SHA256 values match the preceding `3de7ae4` matrix, including every million-stop single-route seed. The fuel correction was measured on unchanged requests and budgets; its coverage gain was not obtained by weakening the workload.
 
-Raw receipts remain outside Git on the benchmark host (`~/rf/million-20261029/matrix-58ab-all`); recorded paths name a placeholder user and work directory. Reproduce with [matrix.py](../../../benchmarks/operations/README.md).
+Raw outputs are not kept; recorded paths name a placeholder user and work directory, and commit ids are those of the published history (see [the note on commit ids](../README.md)). Reproduce with [matrix.py](../../../benchmarks/operations/README.md).
 
 ## Retained failures and fixes
 
-- The preceding `af67dbe` matrix completed all profiles through 100k and the two fleet profiles at 250k. A host/session interruption left the next case without a result; its partial files were preserved and it was resumed on the identical binary.
+- The preceding `fd6313c` matrix completed all profiles through 100k and the two fleet profiles at 250k. A host/session interruption left the next case without a result; its partial files were preserved and it was resumed on the identical binary.
 - The resumed 250k single-route seed 1 timed out at 180.163 seconds. Seed 2 was cancelled for diagnosis; later cases were not run. A diagnostic run showed complete route construction and successful replay, followed by redundant partition processing. Those observations remain under `matrix-af67-all` and `diagnose-single250k.log` in the retained raw root.
 - The correction excludes one-vehicle spatial partitioning and skips redundant second/global search after complete construction-only partition results. Identical actual eligibility lists share immutable storage; quantities and custody still determine membership before sharing.
-- The next `6bec0a1` matrix replayed all 120 outputs but left the one-million-stop long route incomplete on every seed: 86,000 served activities and 457,000 unassigned jobs. Diagnostics reported fuel exhaustion. A small reproduction confirmed that six unreachable low-detour candidates could exclude a nearby reachable station. The fleet kernel now checks incoming travel/fuel reachability before applying the unchanged candidate-count limit.
+- The next `3de7ae4` matrix replayed all 120 outputs but left the one-million-stop long route incomplete on every seed: 86,000 served activities and 457,000 unassigned jobs. Diagnostics reported fuel exhaustion. A small reproduction confirmed that six unreachable low-detour candidates could exclude a nearby reachable station. The fleet kernel now checks incoming travel/fuel reachability before applying the unchanged candidate-count limit.
 - A small frozen reproduction leaves one required visit unassigned on the old binary and serves it on the corrected binary. Both the old and corrected independent validators accept the corrected route; its original fuel reserve, service, windows and candidate count remain unchanged. This is a coverage correction, not a relaxed physical rule.
 - Earlier 60-second million-activity attempts on other frozen inputs returned partial, nondispatchable plans, including 556,580 served activities in the unique-coordinate fleet attempt. Inputs and source differ; they are not matched speed comparisons with this matrix. [Selected prior observations](prior-observations.json) preserve their actual receipts, including the timeout with unknown coverage.
 
-Correctness checks and cleanup receipts are recorded in the change PR. Existing [operational constraints and gaps](../../OPERATIONAL-CONSTRAINTS.md) remain binding.
+Existing [operational constraints and gaps](../../OPERATIONAL-CONSTRAINTS.md) remain binding.

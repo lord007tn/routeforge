@@ -53,7 +53,7 @@ synthetic feasibility/scale measurements, not real-road or production acceptance
 
 The exact engine binary SHA256 is
 `dad8022117fbb8356c425c6f04fcbb9684b0275bfb0a5e3bdff0f8dd5171802a`.
-Manifests pin source revisions `a5f2200`, `88067ab` and `65518b5`; all were clean
+Manifests pin source revisions `fe1d2bf`, `0f3257e` and `1564283`; all were clean
 when measured. Their engine source is identical; the later commits change
 provider guards, a business JSON example or benchmark reporting/profile controls.
 Version is 0.6.0. Inputs are independently hashed per arm in [results.csv](results.csv).
@@ -82,8 +82,7 @@ Reproduce with [the generator and runner](../../../benchmarks/operations/README.
   a fresh core replay passes. This is a fictional projected quote, not revenue
   earned or booked in an accounting system.
 - Final provider code fetched an actual non-commercial Open-Meteo response and
-  converted its hourly conditions. The raw bytes, SHA256 and capture receipt are
-  retained locally. This establishes HTTP acquisition/decoding, not forecast
+  converted its hourly conditions. The raw bytes are not published. This establishes HTTP acquisition/decoding, not forecast
   accuracy, corridor coverage or calibrated safe driving conditions. Google
   request generation/decoding boundaries are tested; no billable Google call
   was made and live Google execution remains unverified.

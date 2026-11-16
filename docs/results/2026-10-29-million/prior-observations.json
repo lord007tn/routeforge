@@ -38,7 +38,7 @@
     "input_sha256": "e8bf69aa0e32cd81221187406a615f144bf8fd549e2d5a84fb5066efad8ec5dd",
     "binary": "/home/bench/rf/target-million/release/routeforge",
     "binary_sha256": "c8370df0e15855a8d18d670a31df9782e43f654fc9770a8ea02652b8b11e5593",
-    "binary_source_revision": "fde86335ffa873dead99b5c9f6d53654e6d7c4fa",
+    "binary_source_revision": "fc9a817f05ed85bac97db522d267ae53473161c8",
     "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
     "cpu_set": "2-17",
     "started_unix_s": 1793231360.4614677,
@@ -118,7 +118,7 @@
   "unique_coordinate_million_60": {
     "manifest": {
       "binary_sha256": "c8370df0e15855a8d18d670a31df9782e43f654fc9770a8ea02652b8b11e5593",
-      "source_revision": "96c6d36f2380a85ccd3e15881d0258f27645eb57",
+      "source_revision": "03c8f19d108a3fb442b5d292dfbf8e5e4870031f",
       "source_dirty": true,
       "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
       "cpu": null,
@@ -127,7 +127,7 @@
       "process_timeout_s": 240.0,
       "parallelism": 16,
       "cpu_set": "2-17",
-      "binary_source_revision": "fde86335ffa873dead99b5c9f6d53654e6d7c4fa",
+      "binary_source_revision": "fc9a817f05ed85bac97db522d267ae53473161c8",
       "max_iterations": 1000000,
       "max_stops_per_truck": null,
       "synthetic": true,
@@ -155,7 +155,7 @@
         "--git",
         "git.exe",
         "--binary-source-revision",
-        "fde86335ffa873dead99b5c9f6d53654e6d7c4fa"
+        "fc9a817f05ed85bac97db522d267ae53473161c8"
       ],
       "source_files_sha256": {
         "run.py": "715e5feac0af3e6cc7b6cdc4673a87cb3b9afc7f76a7411fdb073423ce1d90b4",
@@ -200,7 +200,7 @@
   "single_route_250k_timeout": {
     "manifest": {
       "binary_sha256": "d3c65cd52cd95f333364fcc67c2d338398f83126103161516445191eff13e2bd",
-      "source_revision": "af67dbec7bd4ed7fce1c22edb913342805c5b577",
+      "source_revision": "fd6313c3924d75c33d486d039d61e428d7790b26",
       "source_dirty": false,
       "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
       "cpu": null,
@@ -210,7 +210,7 @@
       "process_timeout_s": 180.0,
       "parallelism": 16,
       "cpu_set": "2-17",
-      "binary_source_revision": "af67dbec7bd4ed7fce1c22edb913342805c5b577",
+      "binary_source_revision": "fd6313c3924d75c33d486d039d61e428d7790b26",
       "max_iterations": 0,
       "max_stops_per_truck": null,
       "profile": "single-route",
@@ -249,7 +249,7 @@
         "--git",
         "git.exe",
         "--binary-source-revision",
-        "af67dbec7bd4ed7fce1c22edb913342805c5b577"
+        "fd6313c3924d75c33d486d039d61e428d7790b26"
       ],
       "source_files_sha256": {
         "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",
@@ -330,7 +330,7 @@
         "--git",
         "git.exe",
         "--binary-source-revision",
-        "af67dbec7bd4ed7fce1c22edb913342805c5b577"
+        "fd6313c3924d75c33d486d039d61e428d7790b26"
       ],
       "outcome": "failed_or_incomplete",
       "interruption": {
@@ -345,7 +345,7 @@
   "single_route_million_fuel_partial": {
     "manifest": {
       "binary_sha256": "df9ad7651df5b5bf62537b208858f1702ef1ee00331b558f4f99412b5073c7ea",
-      "source_revision": "6bec0a1684a8bb4980b6e6e5c6ebe87509221515",
+      "source_revision": "3de7ae4641e497e8101439c58d64f7a340e3532c",
       "source_dirty": false,
       "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
       "cpu": null,
@@ -355,7 +355,7 @@
       "process_timeout_s": 540.0,
       "parallelism": 16,
       "cpu_set": "2-17",
-      "binary_source_revision": "6bec0a1684a8bb4980b6e6e5c6ebe87509221515",
+      "binary_source_revision": "3de7ae4641e497e8101439c58d64f7a340e3532c",
       "max_iterations": 0,
       "max_stops_per_truck": null,
       "profile": "single-route",
@@ -394,7 +394,7 @@
         "--git",
         "git.exe",
         "--binary-source-revision",
-        "6bec0a1684a8bb4980b6e6e5c6ebe87509221515"
+        "3de7ae4641e497e8101439c58d64f7a340e3532c"
       ],
       "source_files_sha256": {
         "run.py": "231a33f0a3cdd1ff8d4452f0050543fa3dfde183031c23959aaeba73fd046bca",

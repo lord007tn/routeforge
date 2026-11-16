@@ -30,7 +30,8 @@ ROUTEFORGE_KERNEL=0 cargo test --release   # scheduler path alone
 ROUTEFORGE_KERNEL=1 cargo test --release   # pure fleet kernel on every request
 ```
 
-All three test runs must pass. New constraints need tests for the scheduler, the fleet
+All three test runs must pass. `bash tools/check.sh` runs these for the engine, the same
+checks for both integration crates and the Python suites, as CI does. New constraints need tests for the scheduler, the fleet
 kernel (when it times the constraint natively) and the verifier, including a test
 in which the verifier rejects a violating plan.
 
