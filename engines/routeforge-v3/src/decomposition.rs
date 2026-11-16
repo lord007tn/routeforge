@@ -159,14 +159,14 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> (Problem, Vec<usize
             assignments,
         }
     };
-    // A synthetic part needs only its referenced coordinates. Copying a million
-    // names/points for every small part spent the wave's allocation on setup.
-    // Keep every facility, historical place and directed condition endpoint;
-    // matrix oracles retain their original full registry and directed costs.
+    // A part needs only its referenced locations. Copying a million names and
+    // points, or a whole travel matrix, for every small part spent the wave's
+    // allocation on setup. Keep every facility, historical place and directed
+    // condition endpoint; a matrix part keeps the directed costs between them.
     let mut rest_areas = p.rest_areas.clone();
     let mut conditions = p.conditions.clone();
     let mut locations = Vec::new();
-    if matches!(p.travel, TravelData::SyntheticEuclidean { .. }) {
+    {
         for v in &vehicles {
             locations.extend([v.start, v.end]);
             locations.extend(&v.visited_locations);
@@ -230,8 +230,6 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> (Problem, Vec<usize
                 *l = local[l];
             }
         }
-    } else {
-        locations.extend(0..p.locations.len());
     }
     let travel = match &p.travel {
         TravelData::SyntheticEuclidean {
@@ -243,7 +241,21 @@ fn derive(p: &Problem, group: &Component, budget_ms: u64) -> (Problem, Vec<usize
             speed_mps: *speed_mps,
             distance_rounding_m: *distance_rounding_m,
         },
-        matrix => matrix.clone(),
+        TravelData::Matrix {
+            distances_m,
+            durations_s,
+        } => {
+            let part = |rows: &[Vec<Option<f64>>]| -> Vec<Vec<Option<f64>>> {
+                locations
+                    .iter()
+                    .map(|&from| locations.iter().map(|&to| rows[from][to]).collect())
+                    .collect()
+            };
+            TravelData::Matrix {
+                distances_m: part(distances_m),
+                durations_s: part(durations_s),
+            }
+        }
     };
     let problem = Problem {
         schema_version: p.schema_version,
@@ -380,21 +392,24 @@ fn replay(p: &Problem, state: &mut State) -> Option<()> {
 /// receives vehicles of every eligibility role in proportion to its demand.
 /// Every part's plan passed independent verification on its derived problem,
 /// which keeps the whole problem's travel, vehicles and driver chains. The
-/// caller repairs and improves the merged plan across parts. None when
-/// partitioning does not apply or a part fails.
+/// caller repairs and improves the merged plan across parts. Requests below
+/// `min_jobs` are not split; `construct_only` parts build their plans and do
+/// not search. None when partitioning does not apply or a part fails.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn partition(
     p: &Problem,
     eligible: &[Arc<[usize]>],
     incumbent: Option<&State>,
     deadline: Instant,
     round: usize,
+    warm: bool,
+    min_jobs: usize,
+    construct_only: bool,
 ) -> Option<Outcome> {
     let min_jobs = std::env::var("ROUTEFORGE_PARTITION_MIN_JOBS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
-        // Up to ~50k jobs one kernel over the whole problem led on road networks
-        // (24 Oct ladder); synthetic 121k jobs needed parts.
-        .unwrap_or(60_000);
+        .unwrap_or(min_jobs);
     if p.config.parallelism < 2
         || p.vehicles.len() < 2
         || p.jobs.len() < min_jobs.max(2)
@@ -425,6 +440,7 @@ pub(super) fn partition(
     let parts = p
         .config
         .parallelism
+        .min((p.jobs.len() / 500).max(2))
         .max(p.jobs.len().div_ceil(8192))
         .min(128);
     let chunk = (p.jobs.len() / (3 * parts)).max(1);
@@ -695,6 +711,7 @@ pub(super) fn partition(
     let workers = p.config.parallelism.min(groups.len());
     let waves = groups.len().div_ceil(workers);
     let per_part_ms = budget_ms / waves as u64;
+    let stay = super::fleet_kernel::Stay::current();
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
         .build()
@@ -707,7 +724,11 @@ pub(super) fn partition(
                     let remaining = deadline
                         .saturating_duration_since(Instant::now())
                         .as_millis() as u64;
-                    let (derived, locations) = derive(p, group, remaining.min(per_part_ms).max(1));
+                    let (mut derived, locations) =
+                        derive(p, group, remaining.min(per_part_ms).max(1));
+                    if construct_only {
+                        derived.config.max_iterations = 0;
+                    }
                     let ids: HashSet<&str> = derived.jobs.iter().map(|j| j.id.as_str()).collect();
                     let local: Vec<(String, String)> = pairs
                         .iter()
@@ -724,7 +745,15 @@ pub(super) fn partition(
                     };
                     crate::transfers::KERNEL_TRANSFERS.with(|x| *x.borrow_mut() = local);
                     super::fleet_kernel::FORCE_PURE.with(|f| f.set(true));
-                    let solved = solve_seeded(&derived, hint.as_ref());
+                    // A later round, or a caller's plan, continues a search.
+                    super::fleet_kernel::WARM_START.with(|w| w.set(warm));
+                    let local = stay
+                        .as_ref()
+                        .map(|s| s.restricted(&group.jobs, &group.vehicles));
+                    let solved = super::fleet_kernel::Stay::scoped(local, || {
+                        solve_seeded(&derived, hint.as_ref())
+                    });
+                    super::fleet_kernel::WARM_START.with(|w| w.set(false));
                     super::fleet_kernel::FORCE_PURE.with(|f| f.set(false));
                     crate::transfers::KERNEL_TRANSFERS.with(|x| x.borrow_mut().clear());
                     let mut solution = solved?;
@@ -774,7 +803,7 @@ pub(super) fn partition(
     if diag {
         eprintln!(
             "{}",
-            serde_json::json!({"event":"fleet_partitions","round":round,"parts":groups.len(),"workers":workers,"waves":waves,"elapsed_ms":started.elapsed().as_millis(),
+            serde_json::json!({"event":"fleet_partitions","round":round,"construct_only":construct_only,"parts":groups.len(),"workers":workers,"waves":waves,"elapsed_ms":started.elapsed().as_millis(),
             "roles":roles.len(),"classes":classes.len(),"moved_for_eligibility":moved,
             "jobs":groups.iter().map(|g| g.jobs.len()).collect::<Vec<_>>(),
             "vehicles":groups.iter().map(|g| g.vehicles.len()).collect::<Vec<_>>(),
@@ -824,6 +853,7 @@ pub(super) fn solve(
         .num_threads(workers)
         .build()
         .ok()?;
+    let stay = super::fleet_kernel::Stay::current();
     let results = pool
         .install(|| {
             groups
@@ -841,7 +871,12 @@ pub(super) fn solve(
                         }
                         None => None,
                     };
-                    let mut solution = solve_seeded(&derived, hint.as_ref())?;
+                    let local = stay
+                        .as_ref()
+                        .map(|s| s.restricted(&group.jobs, &group.vehicles));
+                    let mut solution = super::fleet_kernel::Stay::scoped(local, || {
+                        solve_seeded(&derived, hint.as_ref())
+                    })?;
                     for route in &mut solution.routes {
                         for stop in &mut route.stops {
                             stop.job = group.jobs[stop.job];
@@ -1007,5 +1042,51 @@ mod tests {
         local.validate().unwrap();
         let depot = local.vehicles[0].reload.as_ref().unwrap().location.unwrap();
         assert_eq!(local.locations[depot], "loc-12");
+
+        // A travel matrix is cut down to the same locations and keeps every
+        // directed cost between them.
+        let mut road = p.clone();
+        let n = road.locations.len();
+        let metres = |a: usize, b: usize| {
+            if a == b {
+                0.
+            } else {
+                100. * a.abs_diff(b) as f64 + if a > b { 7. } else { 0. }
+            }
+        };
+        road.travel = TravelData::Matrix {
+            distances_m: (0..n)
+                .map(|a| (0..n).map(|b| Some(metres(a, b))).collect())
+                .collect(),
+            durations_s: (0..n)
+                .map(|a| (0..n).map(|b| Some(metres(a, b) / 10.)).collect())
+                .collect(),
+        };
+        road.validate().unwrap();
+        let (local, kept) = derive(&road, &group, 1000);
+        local.validate().unwrap();
+        assert_eq!(kept, locations);
+        let TravelData::Matrix {
+            distances_m,
+            durations_s,
+        } = &local.travel
+        else {
+            panic!("a matrix part keeps a matrix");
+        };
+        assert_eq!(distances_m.len(), kept.len());
+        for (i, &a) in kept.iter().enumerate() {
+            assert_eq!(distances_m[i].len(), kept.len());
+            for (j, &b) in kept.iter().enumerate() {
+                assert_eq!(distances_m[i][j], Some(metres(a, b)));
+                assert_eq!(durations_s[i][j], Some(metres(a, b) / 10.));
+            }
+        }
+        let stop = |job: usize| [StopRef { job, activity: 0 }];
+        let whole =
+            crate::schedule::schedule(&road, &Network::new(&road), 1, &stop(1), None).unwrap();
+        let part =
+            crate::schedule::schedule(&local, &Network::new(&local), 0, &stop(0), None).unwrap();
+        assert_eq!(whole.distance_m, part.distance_m);
+        assert_eq!(whole.duration_s, part.duration_s);
     }
 }

@@ -39,9 +39,14 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --locked --release --all-targets -- -D warnings
-      - name: Test (scheduler path)
+      - name: Test
         run: cargo test --locked --release
-      - name: Test (fleet kernel path)
+      - name: Test (scheduler path alone)
+        if: matrix.crate == 'engines/routeforge-v3'
+        env:
+          ROUTEFORGE_KERNEL: "0"
+        run: cargo test --locked --release
+      - name: Test (pure fleet kernel)
         if: matrix.crate == 'engines/routeforge-v3'
         env:
           ROUTEFORGE_KERNEL: "1"

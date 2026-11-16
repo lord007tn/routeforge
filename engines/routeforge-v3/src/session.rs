@@ -752,7 +752,7 @@ impl Session {
                 }
                 let result = crate::dynamic::replan_with_observation(
                     &request,
-                    crate::solver::solve_seeded,
+                    crate::solver::solve_from_previous,
                     |residual| {
                         self.check_onboard_custody(&request, residual)?;
                         self.check_exposure_continuity(&request, residual)?;

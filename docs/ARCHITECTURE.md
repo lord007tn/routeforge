@@ -21,7 +21,7 @@ request ─▶ validate ─▶ eligibility ─▶ decompose / partition ─▶ c
 | Fleet kernel | `fleet_kernel` | Allocation-free route replay (about 1 µs per route; a lean replay for plain routes) with native fuel, places, rest rules, rest areas and multi-trip reloads; construction, string-removal ruin and recreate with simulated annealing, a granular local search after every recreate (relocate, swap, 2-opt*, relocation within routes; SWAP* on the final plan), ejection repair |
 | Scheduler-path search | `solver`, `coverage_backbone`, `component_rebuild`, `pickup_matching`, `rich_descent`, ... | Path-cover construction, insertion repair and ALNS on top of the exact scheduler |
 | Specialised backends | `static_search`, `split_population`, `penalized_population`, `dynamic_memetic`, `road_memetic`, `localized_cvrp`, `route_pool`, `savings`, `exact` | Faster methods for restricted static profiles; each declines any problem with advanced constraints |
-| Scale | `decomposition`, `spatial` | Independent components in parallel; spatial partitions with moved borders for 250k–1M stops |
+| Scale | `decomposition`, `spatial` | Independent components in parallel; spatial partitions with moved borders (requests that search: from 2,000 jobs on planar travel and on a travel matrix whose fleet has slack; otherwise from 60,000); an index over job anchors and route stops (a bucket grid on planar travel; ranked neighbour locations on a travel matrix with more than 300 vehicles) so the kernel finds related jobs and nearby routes without reading the whole fleet |
 | Live operations | `dynamic`, `session` | Observed state (positions, custody, accepted prefixes, completed history) compiled into a residual problem; transactional JSONL session |
 | Verification | `verify` | Replays every route from the request alone and rejects any violation |
 
@@ -29,11 +29,16 @@ request ─▶ validate ─▶ eligibility ─▶ decompose / partition ─▶ c
 
 `ROUTEFORGE_KERNEL` selects the path:
 
-* unset: the **scheduler path**, where every candidate route is timed by the beam
-  scheduler. It is the reference for exotic combinations;
-* `auto`: the **fleet kernel**, with path-cover construction up to 15,000 jobs
-  (`hybrid`) and kernel construction above, or when many activities have
-  alternative places (`1`, pure).
+* unset or `auto`: the **fleet kernel**, with path-cover construction up to
+  15,000 jobs (`hybrid`) and kernel construction above, when many activities
+  have alternative places, or on planar requests of 2,000 jobs or more (`1`,
+  pure). On several workers a matrix request of 2,000 to 60,000 jobs is
+  probed first: when parallel parts construct a plan for every job (a
+  fraction of a second), the fleet has slack and the request runs pure, in
+  those parts; otherwise it keeps the choice above. Requests the kernel does not support fall through to the
+  scheduler path;
+* `0`: the **scheduler path** alone, where every candidate route is timed by the
+  beam scheduler. It is the reference for exotic combinations.
 
 The kernel replays routes in its own allocation-free simulator. Routes it cannot
 time natively (pending driver handovers; fuel together with rest rules) fall back
@@ -55,3 +60,14 @@ Searches are seeded but time-bounded: annealing schedules follow wall-clock
 progress, so the same seed can give different results on a loaded machine.
 `time_limit_ms` bounds the search; parsing, final timing and verification add a
 margin that grows with plan size (see [INPUT.md](../engines/routeforge-v3/INPUT.md)).
+The fleet kernel keeps back 40 µs per job for publication, and more when its
+first replay of a loaded plan shows a slower or busier host.
+
+## Plan stability
+
+A replan that starts from a previous plan prices every job it would serve on
+another vehicle (`config.reassignment_cost`, by default a tenth of that plan's
+mean cost per job). The price exists only inside the kernel's search: it is
+added to a route's cost for each foreign job on it, follows the request into
+parallel parts, and never reaches a published cost or outranks coverage
+([LIVE.md](../engines/routeforge-v3/LIVE.md)).

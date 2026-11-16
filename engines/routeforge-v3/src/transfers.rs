@@ -643,7 +643,7 @@ fn normalize(p: &Problem, trial: &Problem, mut s: Solution) -> Result<Solution, 
         let net = Network::new(&rebuild);
         // Kernel mode keeps unchanged verified routes and may re-time a route the
         // bounded scheduler rejects; the default path is unchanged.
-        let kernel_mode = std::env::var_os("ROUTEFORGE_KERNEL").is_some();
+        let kernel_mode = crate::solver::kernel_enabled(p);
         let retained_endpoints: HashSet<&str> = p
             .transfers
             .iter()

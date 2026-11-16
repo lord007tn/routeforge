@@ -93,8 +93,25 @@ publish only with a verified result. Invalid observations freeze no new facts.
 Successful optimization can still return a feasible partial plan. Inspect
 unassigned work and dispatchability. Missing mandatory onboard/accepted work
 always prevents dispatch. The audit reports retained/reassigned/new assignments,
-lost previous assignments and changed successor edges; soft churn cost is not
-currently an optimization objective.
+lost previous assignments and changed successor edges.
+
+## Plan stability
+
+A replan that starts from `previous_solution` prefers to keep each job on the
+vehicle that plan gave it. The fleet kernel's search pays
+`problem.config.reassignment_cost` objective units for every job served on
+another vehicle, so a job changes vehicle only when that saves more than the
+price, or when coverage requires it. When the field is absent the price is a
+tenth of the previous plan's mean cost per remaining job; `0` switches the
+preference off and optimizes cost alone.
+
+The price is never part of `objective_cost` or any reported total, and it never
+outranks coverage: required work first, then unassigned priority and count.
+Jobs whose previous vehicle is gone, unavailable or no longer eligible move
+freely. The order of stops on a vehicle is not priced; `changed_successors`
+still reports it. Interchangeable vehicles count as different vehicles. The
+scheduler path (`ROUTEFORGE_KERNEL=0`) does not apply the price.
+[Measured effect](../../docs/results/0.7.0/README.md).
 
 Commands execute sequentially under a single owner. A host supplies durable
 events, process supervision/coalescing and atomic compare-and-publish of the

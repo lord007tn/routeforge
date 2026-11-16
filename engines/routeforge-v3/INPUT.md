@@ -228,6 +228,8 @@ Configuration defaults are:
 }
 ~~~
 
+`reassignment_cost` (optional, finite, nonnegative) applies when a solve starts from a previous plan (`replan`, `improve`): the fleet kernel's search pays this many objective units for every job it serves on another vehicle than that plan did, so a job moves only when the saving exceeds it. Absent, a `replan` uses a tenth of the previous plan's mean cost per job and `improve` none; `0` removes the preference. It is a search preference only: reported route and solution costs never include it, and coverage always comes first. The scheduler path ignores it. See [LIVE.md](LIVE.md).
+
 `max_iterations` is per worker after construction; zero still permits construction, or rescheduling an existing warm plan, but skips heuristic descent and ruin iterations. A supported exact backend may still run on a cold solve. Initial construction above 2,000 jobs uses a batch of one when the configured batch exceeds four, while ALNS repair retains the configured regret batch. Workers use independent derived seeds and a common time budget. Time-limited parallel results need not be identical across runs.
 
 Maximum parallelism is 64, insertion beam 512, schedule beam 128 and refuelling hops 4. Counts other than allowed zero iteration/hop limits must be positive; time must be positive; destroy fraction lies in [0, 0.8]. Increasing beams/shortlists/time may recover assignments but increases work. These bounds do not guarantee feasibility, optimality or arbitrary input-size safety.

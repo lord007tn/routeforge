@@ -492,6 +492,13 @@ pub struct Config {
     pub destroy_fraction: f64,
     #[serde(default = "yes")]
     pub allow_partial: bool,
+    /// Solving from a previous plan: the search price, in objective units, of
+    /// serving a job on another vehicle than that plan did. It steers the
+    /// fleet kernel only and is never part of a reported cost. Absent: a
+    /// replan uses a tenth of the previous plan's mean cost per job, any
+    /// other seeded solve none. Zero: no preference.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reassignment_cost: Option<f64>,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -509,6 +516,7 @@ impl Default for Config {
             max_refuel_hops: 2,
             destroy_fraction: 0.12,
             allow_partial: true,
+            reassignment_cost: None,
         }
     }
 }
@@ -969,6 +977,9 @@ impl Problem {
             || cfg.max_refuel_hops > 4
             || !cfg.destroy_fraction.is_finite()
             || !(0.0..=0.8).contains(&cfg.destroy_fraction)
+            || cfg
+                .reassignment_cost
+                .is_some_and(|x| !x.is_finite() || x < 0.)
         {
             errors.push("invalid bounded search configuration".into());
         }

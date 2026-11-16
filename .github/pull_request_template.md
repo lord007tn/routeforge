@@ -9,7 +9,7 @@ constraint, accepted prefix, onboard custody or required job is relaxed.
 
 - [ ] `cargo fmt --check` and `cargo clippy --release --all-targets -- -D warnings`
 - [ ] `cargo test --release`
-- [ ] `ROUTEFORGE_KERNEL=1 cargo test --release` (if `src/fleet_kernel.rs` changed)
+- [ ] `ROUTEFORGE_KERNEL=0 cargo test --release` and `ROUTEFORGE_KERNEL=1 cargo test --release`
 - [ ] New constraint: scheduler, kernel and verifier tests, including a rejected violation
 
 ## Measurements (speed or quality changes)

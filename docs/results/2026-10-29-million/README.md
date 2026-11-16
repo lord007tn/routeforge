@@ -56,7 +56,7 @@ Cells show completed seeds / three, then median external solve-process seconds. 
 
 - All 120 input SHA256 values match the preceding `6bec0a1` matrix, including every million-stop single-route seed. The fuel correction was measured on unchanged requests and budgets; its coverage gain was not obtained by weakening the workload.
 
-Raw receipts remain outside Git at `/home/bench/rf/million-20261029/matrix-58ab-all`. Reproduce with [matrix.py](../../../benchmarks/operations/README.md).
+Raw receipts remain outside Git on the benchmark host (`~/rf/million-20261029/matrix-58ab-all`); recorded paths name a placeholder user and work directory. Reproduce with [matrix.py](../../../benchmarks/operations/README.md).
 
 ## Retained failures and fixes
 

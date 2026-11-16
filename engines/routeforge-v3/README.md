@@ -19,13 +19,27 @@ Build and test (Rust 1.99.0):
 
 ```sh
 cargo build --release
-cargo test --release                      # scheduler path
-ROUTEFORGE_KERNEL=1 cargo test --release  # fleet kernel path
+cargo test --release                      # default: the fleet kernel chosen per request
+ROUTEFORGE_KERNEL=0 cargo test --release  # scheduler path alone
+ROUTEFORGE_KERNEL=1 cargo test --release  # pure fleet kernel
 ```
 
-CLI: `routeforge solve`, `improve`, `validate`, `replan`, `validate-replan`,
-`stream`, `--version`. A feasible partial plan exits successfully: inspect
+CLI: `routeforge solve`, `improve`, `validate`, `validate-summary`, `replan`,
+`validate-replan`, `stream`, `--version`. A feasible partial plan exits successfully: inspect
 `unassigned` and `dispatchable` before publishing it.
+
+Environment:
+
+| Variable | Effect |
+|---|---|
+| `ROUTEFORGE_KERNEL` | Search path. Unset or `auto`: chosen per request. `1`: pure fleet kernel. `hybrid`: path-cover construction, then kernel search. `0`: scheduler path alone. |
+| `ROUTEFORGE_DIAGNOSTICS` | When set, search events are written to stderr as JSON lines. |
+
+Other `ROUTEFORGE_*` variables read by the kernel (`PARTITION_MIN_JOBS`,
+`NEAR_INDEX`, `GRANULAR`, `SWAPSTAR`, `WITHIN`, `LS`, `KERNEL_SEARCH`,
+`KERNEL_NO_MATCHING`, `KERNEL_AUDIT`) are experiment switches used to produce
+the measurements in `docs/results` and `research`; they are not a stable
+interface.
 
 The constraint scheduler, travel semantics, canonical model and replay verifier
 originate in RouteForge v2 and have been extended since; the earlier engines are not published.

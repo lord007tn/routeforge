@@ -25,11 +25,12 @@ Rust 1.99.0 is the validated toolchain (Linux, macOS and WSL).
 cd engines/routeforge-v3
 cargo fmt --check
 cargo clippy --release --all-targets -- -D warnings
-cargo test --release
-ROUTEFORGE_KERNEL=1 cargo test --release   # required when touching src/fleet_kernel.rs
+cargo test --release                       # default: the fleet kernel chosen per request
+ROUTEFORGE_KERNEL=0 cargo test --release   # scheduler path alone
+ROUTEFORGE_KERNEL=1 cargo test --release   # pure fleet kernel on every request
 ```
 
-Both test runs must pass. New constraints need tests for the scheduler, the fleet
+All three test runs must pass. New constraints need tests for the scheduler, the fleet
 kernel (when it times the constraint natively) and the verifier, including a test
 in which the verifier rejects a violating plan.
 

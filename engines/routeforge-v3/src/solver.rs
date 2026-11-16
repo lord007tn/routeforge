@@ -48,6 +48,20 @@ impl State {
             .then(self.unassigned.len().cmp(&other.unassigned.len()))
             .then_with(|| self.cost().total_cmp(&other.cost()))
     }
+    /// `compare` with the price of reassigned jobs added to the cost.
+    fn compare_staying(
+        &self,
+        other: &Self,
+        p: &Problem,
+        stay: Option<&fleet_kernel::Stay>,
+    ) -> Ordering {
+        let price = |state: &Self| stay.map_or(0., |s| s.cost(&state.routes));
+        self.missing_required(p)
+            .cmp(&other.missing_required(p))
+            .then(self.priority(p).cmp(&other.priority(p)))
+            .then(self.unassigned.len().cmp(&other.unassigned.len()))
+            .then_with(|| (self.cost() + price(self)).total_cmp(&(other.cost() + price(other))))
+    }
 }
 
 fn protected_ids(p: &Problem) -> HashSet<&str> {
@@ -143,6 +157,11 @@ struct Search<'a> {
 /// Eligible vehicles per job (static compatibility), as the search uses them;
 /// the input `RouteTimer` needs.
 /// Whether the fleet kernel can plan every job of `p` (reloads need it).
+/// Whether this request runs one of the fleet-kernel modes.
+pub(crate) fn kernel_enabled(p: &Problem) -> bool {
+    fleet_kernel::mode(p).is_some()
+}
+
 pub(crate) fn kernel_supports(p: &Problem) -> bool {
     fleet_kernel::supported(p)
 }
@@ -2876,6 +2895,8 @@ fn worker(
             routes: p.vehicles.iter().map(|v| empty_route(&v.id)).collect(),
             unassigned: (0..p.jobs.len()).collect(),
         });
+    let hybrid =
+        fleet_kernel::mode(p) == Some(fleet_kernel::Mode::Hybrid) && fleet_kernel::supported(p);
     if !current.unassigned.is_empty() {
         let rich_construction = p.has_advanced_constraints();
         let repair_deadline = search.deadline;
@@ -2942,12 +2963,8 @@ fn worker(
         };
         // Hybrid: keep the path-cover construction, hand residual coverage and
         // ejection search to the fast kernel for the rest of the allocation.
-        if fleet_kernel::mode(p) == Some(fleet_kernel::Mode::Hybrid) && fleet_kernel::supported(p) {
-            let margin = Duration::from_millis(
-                (p.config.time_limit_ms / 50).clamp(50, 500) + p.jobs.len() as u64 / 200,
-            );
-            let end = final_deadline.checked_sub(margin).unwrap_or(final_deadline);
-            let result = fleet_kernel::solve(p, eligible, Some(&current), end, seed);
+        if hybrid {
+            let result = hybrid_search(p, eligible, &current, final_deadline, seed);
             return (
                 result.state,
                 result.iterations,
@@ -2980,6 +2997,16 @@ fn worker(
         search.fast_mode = false;
         search.ejection_repair(&mut current);
         search.deadline = repair_deadline;
+    }
+    // Only the kernel prices reassignments: with a stability preference it
+    // also continues from a plan that is already complete.
+    if hybrid && p.config.max_iterations > 0 && fleet_kernel::Stay::current().is_some() {
+        let result = hybrid_search(p, eligible, &current, final_deadline, seed);
+        return (
+            result.state,
+            result.iterations,
+            search.evaluations + result.evaluations,
+        );
     }
     let no_ruin_neighbors =
         current.unassigned.is_empty() && search.frozen.iter().all(|&fixed| fixed);
@@ -3287,6 +3314,22 @@ fn worker(
     (best, iterations, search.evaluations)
 }
 
+/// The kernel's search from a hybrid worker's plan, with time kept back for
+/// its publication.
+fn hybrid_search(
+    p: &Problem,
+    eligible: &[Arc<[usize]>],
+    current: &State,
+    deadline: Instant,
+    seed: u64,
+) -> fleet_kernel::KernelResult {
+    let margin = Duration::from_millis(
+        (p.config.time_limit_ms / 50).clamp(50, 500) + p.jobs.len() as u64 / 200,
+    );
+    let end = deadline.checked_sub(margin).unwrap_or(deadline);
+    fleet_kernel::solve(p, eligible, Some(current), end, deadline, seed)
+}
+
 fn polish_ms(p: &Problem) -> u64 {
     (if p.jobs.len() <= 200 { 1500 } else { 300 }).min(p.config.time_limit_ms / 10)
 }
@@ -3307,10 +3350,91 @@ pub fn solve(p: &Problem) -> Result<Solution, Vec<String>> {
 }
 
 pub fn solve_seeded(p: &Problem, seed: Option<&Solution>) -> Result<Solution, Vec<String>> {
-    if !p.transfers.is_empty() {
-        return crate::transfers::solve(p, seed);
+    solve_preferring(p, seed, None)
+}
+
+/// `solve_seeded` for a replan: `seed` is the plan in operation, and jobs
+/// prefer their vehicles in it even when the request names no price.
+pub fn solve_from_previous(p: &Problem, seed: Option<&Solution>) -> Result<Solution, Vec<String>> {
+    solve_preferring(p, seed, Some(REASSIGNMENT_SHARE))
+}
+
+fn solve_preferring(
+    p: &Problem,
+    seed: Option<&Solution>,
+    default_share: Option<f64>,
+) -> Result<Solution, Vec<String>> {
+    let solve = || {
+        if !p.transfers.is_empty() {
+            return crate::transfers::solve(p, seed);
+        }
+        solve_uncoupled(p, seed)
+    };
+    // The outermost call fixes the stability preference from the caller's
+    // plan; inner solves (parts, transfer rounds) continue from their own
+    // intermediate plans and must not mistake those for it.
+    if fleet_kernel::Stay::decided() {
+        solve()
+    } else {
+        fleet_kernel::Stay::scoped(stay_preference(p, seed, default_share), solve)
     }
-    solve_uncoupled(p, seed)
+}
+
+/// Share of the previous plan's mean cost per job that a reassignment costs
+/// when a replan names no price (`Config::reassignment_cost`). On the 10,000-
+/// stop event revisions of 15 Nov, shares of 0, 0.05, 0.1, 0.25, 0.5 and 1
+/// moved 1,589 to 2,409, 56 to 1,278, 11 to 872, 2 to 669, 1 to 595 and 0 to
+/// 560 of 5,000 jobs per revision; from 0.25 up the plans cost about 1% more
+/// than without a price, at 0.1 at most 0.4% more.
+const REASSIGNMENT_SHARE: f64 = 0.1;
+
+/// The caller's previous plan as a preference: every job's vehicle there and
+/// the price of serving it elsewhere. Without a price in the request, the
+/// price is `default_share` of the plan's mean remaining cost per job, or
+/// none.
+fn stay_preference(
+    p: &Problem,
+    seed: Option<&Solution>,
+    default_share: Option<f64>,
+) -> Option<fleet_kernel::Stay> {
+    let seed = seed?;
+    if p.config.reassignment_cost.is_none() && default_share.is_none() {
+        return None;
+    }
+    let vehicles: HashMap<&str, u32> = p
+        .vehicles
+        .iter()
+        .enumerate()
+        .map(|(i, vehicle)| (vehicle.id.as_str(), i as u32))
+        .collect();
+    let mut home = vec![u32::MAX; p.jobs.len()];
+    let (mut jobs, mut remaining_cost) = (0usize, 0f64);
+    for route in &seed.routes {
+        let Some(&v) = vehicles.get(route.vehicle_id.as_str()) else {
+            continue;
+        };
+        for stop in &route.stops {
+            if let Some(slot) = home.get_mut(stop.job) {
+                jobs += usize::from(*slot == u32::MAX);
+                *slot = v;
+            }
+        }
+        // A live plan's routes still list completed visits; their share of
+        // the old route cost is sunk.
+        let planned = route.visits.iter().filter(|x| x.kind == "activity").count();
+        if planned > 0 && route.objective_cost.is_finite() {
+            remaining_cost +=
+                route.objective_cost * (route.stops.len().min(planned) as f64 / planned as f64);
+        }
+    }
+    let price = p
+        .config
+        .reassignment_cost
+        .unwrap_or(default_share.unwrap_or(0.) * remaining_cost / jobs.max(1) as f64);
+    (jobs > 0 && price.is_finite() && price > 0.).then(|| fleet_kernel::Stay {
+        price,
+        home: home.into(),
+    })
 }
 
 /// Internal entry after the transfer coordinator has fixed rendezvous constraints.
@@ -3341,10 +3465,48 @@ pub(crate) fn solve_uncoupled(
     };
     let kernel =
         fleet_kernel::mode(p) == Some(fleet_kernel::Mode::Pure) && fleet_kernel::supported(p);
+    // A caller's previous plan is an annealed plan too: restarting cooler
+    // moved 40 to 60% fewer jobs to another vehicle per event on the 10k-stop
+    // revisions of 13 Nov, at slightly lower distance and equal coverage.
+    let warm_seed = seed.is_some();
+    let stay = fleet_kernel::Stay::current();
     // Independent compatibility components are solved in parallel; with the
     // kernel enabled each derived component runs the kernel itself.
     let decomposed = decomposition::solve(p, &eligible, incumbent.as_ref(), deadline);
     let component_search = decomposed.is_some();
+    // A mid-size matrix request on several workers: when parallel parts
+    // construct a plan for every job within a tenth of the budget, the fleet
+    // has slack and the request continues pure, in parts, from that plan.
+    // Otherwise it runs as chosen above, without parts.
+    let probe = if decomposed.is_none() && fleet_kernel::probes(p) && fleet_kernel::supported(p) {
+        decomposition::partition(
+            p,
+            &eligible,
+            incumbent.as_ref(),
+            start + Duration::from_millis(p.config.time_limit_ms / 10),
+            0,
+            false,
+            2_000,
+            true,
+        )
+        .filter(|o| o.state.unassigned.is_empty())
+    } else {
+        None
+    };
+    let slack = probe.is_some();
+    let kernel = kernel || slack;
+    let start_plan = probe.as_ref().map(|o| &o.state).or(incumbent.as_ref());
+    let matrix = matches!(p.travel, TravelData::Matrix { .. });
+    // Requests that search (13 Nov, planar mixed fleets of 1,000 to 25,000
+    // jobs, 16 workers): parts of about 500 jobs led one kernel from 2,000
+    // jobs up by 1 to 4% in equal time, and did not at 1,000 jobs. A matrix
+    // request forms them from that size only with slack. Construction-only
+    // requests keep the threshold of the 24 Oct ladder.
+    let part_jobs = if p.config.max_iterations > 0 && (!matrix || slack) {
+        2_000
+    } else {
+        fleet_kernel::MATRIX_PARTS_JOBS
+    };
     // Large fleets with several workers: two rounds of parallel spatial parts
     // with moved borders, then the kernel repairs and improves the merged plan
     // across parts.
@@ -3354,12 +3516,21 @@ pub(crate) fn solve_uncoupled(
         let first = decomposition::partition(
             p,
             &eligible,
-            incumbent.as_ref(),
+            start_plan,
             base + total.mul_f64(0.45),
             0,
+            warm_seed,
+            part_jobs,
+            false,
         );
         match first {
             Some(o) if p.config.max_iterations == 0 && o.state.unassigned.is_empty() => Some(o),
+            // Work left unserved after a round on a travel matrix: the
+            // parts' fleets are tight, and one kernel over the whole fleet
+            // takes the remaining time instead of a second round (on the
+            // 4,853-job road request of 15 Nov, forced into parts: 188 jobs
+            // unserved instead of 225).
+            Some(o) if matrix && !o.state.unassigned.is_empty() => Some(o),
             Some(o) => {
                 let second = decomposition::partition(
                     p,
@@ -3367,9 +3538,15 @@ pub(crate) fn solve_uncoupled(
                     Some(&o.state),
                     base + total.mul_f64(0.75),
                     1,
+                    true,
+                    part_jobs,
+                    false,
                 );
                 Some(match second {
-                    Some(mut s) if s.state.compare(&o.state, p) != Ordering::Greater => {
+                    Some(mut s)
+                        if s.state.compare_staying(&o.state, p, stay.as_ref())
+                            != Ordering::Greater =>
+                    {
                         s.iterations += o.iterations;
                         s.evaluations += o.evaluations;
                         s
@@ -3382,15 +3559,20 @@ pub(crate) fn solve_uncoupled(
     } else {
         None
     };
+    // Time the kernel keeps back from its search for publication.
+    let mut reserved_ms = 0u128;
     let results = if let Some(result) = decomposed {
         workers = result.workers;
         vec![(result.state, result.iterations, result.evaluations)]
     } else if kernel {
         // Leave room for publication and independent verification, which grow
-        // with the plan size.
-        let margin = Duration::from_millis(
-            (p.config.time_limit_ms / 50).clamp(50, 500) + p.jobs.len() as u64 / 200,
-        );
+        // with the plan size: the kernel times and replays every route, then
+        // the verifier replays the plan again. Together they took 24 to 37 us
+        // per paired job on the mixed fleets of 13 Nov (50k to 500k jobs); the
+        // kernel keeps back more when the host proves slower (`solve`).
+        let margin = Duration::from_millis((p.config.time_limit_ms / 50).clamp(50, 500))
+            + Duration::from_micros(40 * p.jobs.len() as u64);
+        reserved_ms = margin.as_millis();
         let search_deadline = deadline.checked_sub(margin).unwrap_or(deadline);
         // Re-timing every merged route costs about 15 us per job; without time
         // for that the verified parts are published as merged.
@@ -3405,13 +3587,16 @@ pub(crate) fn solve_uncoupled(
             }
             Some(o) => {
                 workers = o.workers;
+                fleet_kernel::WARM_START.with(|w| w.set(true));
                 let result = fleet_kernel::solve(
                     p,
                     &eligible,
                     Some(&o.state),
                     search_deadline,
+                    deadline,
                     p.config.seed,
                 );
+                fleet_kernel::WARM_START.with(|w| w.set(false));
                 vec![(
                     result.state,
                     result.iterations + o.iterations,
@@ -3419,13 +3604,16 @@ pub(crate) fn solve_uncoupled(
                 )]
             }
             None => {
+                fleet_kernel::WARM_START.with(|w| w.set(warm_seed));
                 let result = fleet_kernel::solve(
                     p,
                     &eligible,
-                    incumbent.as_ref(),
+                    start_plan,
                     search_deadline,
+                    deadline,
                     p.config.seed,
                 );
+                fleet_kernel::WARM_START.with(|w| w.set(false));
                 vec![(result.state, result.iterations, result.evaluations)]
             }
         }
@@ -3446,15 +3634,17 @@ pub(crate) fn solve_uncoupled(
             (0..workers)
                 .into_par_iter()
                 .map(|i| {
-                    worker(
-                        p,
-                        &eligible,
-                        deadline,
-                        p.config
-                            .seed
-                            .wrapping_add((i as u64).wrapping_mul(0x9e3779b97f4a7c15)),
-                        incumbent.as_ref(),
-                    )
+                    fleet_kernel::Stay::scoped(stay.clone(), || {
+                        worker(
+                            p,
+                            &eligible,
+                            deadline,
+                            p.config
+                                .seed
+                                .wrapping_add((i as u64).wrapping_mul(0x9e3779b97f4a7c15)),
+                            incumbent.as_ref(),
+                        )
+                    })
                 })
                 .collect::<Vec<_>>()
         })
@@ -3521,7 +3711,9 @@ pub(crate) fn solve_uncoupled(
         dispatchable: missing_required == 0 && (full || p.config.allow_partial),
         termination: if component_search {
             "independent_components"
-        } else if search_elapsed >= p.config.time_limit_ms.saturating_sub(polish_ms(p)) as u128 {
+        } else if search_elapsed + reserved_ms
+            >= p.config.time_limit_ms.saturating_sub(polish_ms(p)) as u128
+        {
             "search_time_limit"
         } else {
             "iteration_limit"

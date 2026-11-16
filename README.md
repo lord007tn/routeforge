@@ -19,11 +19,63 @@ publishes is replayed by an independent verifier that does not trust the search.
   fuel level, driver clock and custody fact. A plan that breaks a rule is never
   returned; work that cannot be served is reported as unassigned.
 * **Live replanning.** Accepted prefixes, onboard custody, completed history,
-  vehicles between stops, and new or changed jobs mid-day.
+  vehicles between stops, and new or changed jobs mid-day. A replan keeps each
+  job on its vehicle unless moving it pays for itself.
 * **Measured on classic benchmarks and rich fleets**, with coverage and replay
   reported separately from route cost.
 
 ## Results
+
+**Stable replans (0.7.0, 16 November 2026)**: a replan now prices every job it
+would move to another vehicle (by default a tenth of the previous plan's mean
+cost per job; the price never enters a reported cost). Six event revisions on
+a fleet of 100,000 stops, 30 s each, same requests and 16 workers for both
+builds:
+
+| Event | Jobs moved to another vehicle, before | 0.7.0 | Cost change |
+|---|---:|---:|---:|
+| Storm and traffic | 27,374 | 2,290 | +0.5% |
+| Road closure | 22,845 | 204 | +0.8% |
+| Reopening, redirected stop, new order | 22,841 | 52 | +1.0% |
+| Capacity change on a tenth of the trucks | 24,408 | 4,007 | +1.0% |
+| Accident: a tenth of the vehicles lost | 24,414 | 8,480 | +0.5% |
+| A tenth of the drivers absent | 26,973 | 8,468 | +0.5% |
+
+Every plan serves all 50,000 jobs. On two frozen requests with a real road
+matrix a second revision moves 79–412 jobs instead of 367–1,219, within 0.6% of
+the cost. The order of stops on a vehicle is not priced and still changes.
+
+**Travel-matrix fleets (0.7.0)**: generated fleets on a directed travel matrix
+with shared sites, three seeds, 16 workers, all plans complete:
+
+| Stops / sites | Budget s | Median cost before | Median cost now | Change by seed |
+|---|---:|---:|---:|---|
+| 25,000 / 3,000 | 20 | 230,604 | 133,280 | −44.6% to −38.4% |
+| 50,000 / 4,000 | 30 | 433,391 | 260,132 | −41.5% to −38.5% |
+| 100,000 / 5,000 | 40 | 972,417 | 521,543 | −46.6% to −46.3% |
+
+These fleets have slack, which the engine detects before it splits them across
+workers. The two real road requests are tight: they keep the earlier search
+and their cost and coverage are level with the build before, so no gain is
+claimed there.
+[Every run, the dropped approaches and limits](docs/results/0.7.0/README.md).
+
+**Search at scale (13 November 2026)**: on the same requests, budgets and 16
+workers, the indexed fleet kernel lowers verified plan cost against the build
+before it at every size from 10,000 stops up: three seeds each, all 42 plans
+complete and accepted by both builds' verifiers.
+
+| Stops | Budget s | Median cost before | Median cost now | Change by seed |
+|---:|---:|---:|---:|---|
+| 10,000 | 10 | 53,571 | 47,710 | −11.6% to −8.5% |
+| 50,000 | 20 | 313,202 | 227,968 | −27.9% to −24.3% |
+| 100,000 | 30 | 667,055 | 449,903 | −34.0% to −31.9% |
+| 1,000,000 | 180 | 4,536,000 | 4,412,059 | −3.3% to −1.5% |
+
+After a simulated accident and absent drivers at 100,000 stops the replanned
+routes miss 0 and 10 required jobs where the earlier build missed 3,889 and
+6,977. Fictional planar fleets on a shared host.
+[Every run, the event revisions and limits](docs/results/2026-11-13-search/README.md).
 
 **Synthetic construction scale (29 October 2026)**: the three completion profiles
 cover every required stop on all three seeds at each ascending rung from 10
@@ -115,13 +167,14 @@ cargo build --release
 # Driving and rest rules on a long-haul loop
 ./target/release/routeforge solve examples/rest-rules.json /tmp/rest.json
 
-# The fleet kernel (recommended for fleets): ROUTEFORGE_KERNEL=auto
-ROUTEFORGE_KERNEL=auto ./target/release/routeforge solve problem.json plan.json
-
 # Live replanning from observed state
-ROUTEFORGE_KERNEL=auto ./target/release/routeforge replan request.json result.json
+./target/release/routeforge replan request.json result.json
 ./target/release/routeforge validate-replan request.json result.json
 ```
+
+The engine picks its search per request. `ROUTEFORGE_KERNEL=0` restricts it to
+the scheduler path, `1` forces the pure fleet kernel
+([architecture](docs/ARCHITECTURE.md)).
 
 A successful exit can carry a valid **partial** plan: check `unassigned` and
 `dispatchable` before dispatching. The JSON contract is in
@@ -165,8 +218,9 @@ Two search paths share one model and one verifier
 * the **fleet kernel**: allocation-free route replay with native fuel, places,
   rest rules, rest areas and reloads; string-removal ruin and recreate with
   simulated annealing (SISR) and a granular local search (relocate, swap,
-  2-opt*, relocation within routes) after every recreate; ejection repair; and
-  parallel spatial partitions for very large fleets;
+  2-opt*, relocation within routes) after every recreate; ejection repair;
+  neighbourhood indexes over planar and matrix travel; and parallel spatial
+  partitions from 2,000 jobs;
 * the **scheduler path**: an exact beam scheduler per route under path-cover
   construction, insertion repair and ALNS.
 
