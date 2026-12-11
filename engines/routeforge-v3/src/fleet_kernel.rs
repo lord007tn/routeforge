@@ -344,6 +344,9 @@ struct Ctx<'a> {
     home: Vec<u32>,
     stay: f64,
     away: Vec<f64>,
+    /// `candidates` tries every combination of permitted places (up to
+    /// `PLACE_COMBOS`) instead of the cheapest place per activity.
+    wide: bool,
 }
 
 fn job_supported(job: &Job) -> bool {
@@ -540,6 +543,49 @@ fn permutations(items: &[u16]) -> Vec<Vec<u16>> {
     out
 }
 
+/// A `candidates` place choice left to the cheapest permitted place.
+const FREE: u8 = u8::MAX;
+/// Most place combinations one wide insertion screen tries per vehicle.
+const PLACE_COMBOS: usize = 64;
+
+/// Most orders outside the grouped pickup/delivery patterns that one job with
+/// an explicit precedence keeps.
+const EXTRA_ORDERS: usize = 24;
+
+/// Whether visiting `order` keeps the job's own load within zero and the
+/// largest vehicle capacity after every activity.
+fn loads_admissible(order: &[u16], acts: &[Act], dims: usize, cap_max: &[f64; MAXD]) -> bool {
+    let mut load = [0f64; MAXD];
+    for &a in order {
+        for d in 0..dims {
+            load[d] += acts[a as usize].load[d];
+            if load[d] < -EPS || load[d] > cap_max[d] + EPS {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Whether no activity of `order` must start, at its earliest window opening
+/// over every place, after the window of a later activity has closed.
+/// Travel and service are nonnegative, so such an order is never feasible.
+fn clock_consistent(order: &[u16], acts: &[Act], job: &Job) -> bool {
+    let opens = |a: u16| {
+        job.activities[a as usize]
+            .places
+            .iter()
+            .flat_map(|pl| pl.windows.iter().map(|w| w.start_s))
+            .fold(f64::INFINITY, f64::min)
+    };
+    order.iter().enumerate().all(|(i, &a)| {
+        let open = opens(a);
+        order[i + 1..]
+            .iter()
+            .all(|&b| open <= acts[b as usize].latest_end + EPS)
+    })
+}
+
 fn topological(order: &[u16], edges: &[[usize; 2]]) -> bool {
     edges.iter().all(|[a, b]| {
         let pa = order.iter().position(|&x| x as usize == *a);
@@ -567,6 +613,12 @@ impl<'a> Ctx<'a> {
             .enumerate()
             .map(|(i, v)| (v.id.as_str(), i as u32))
             .collect();
+        let mut cap_max = [0f64; MAXD];
+        for v in &p.vehicles {
+            for (c, x) in cap_max.iter_mut().zip(&v.capacity).take(dims) {
+                *c = c.max(*x);
+            }
+        }
         let sorted_windows = |place: &Place| {
             let mut windows: Vec<_> = place.windows.iter().map(|w| (w.start_s, w.end_s)).collect();
             windows.sort_by(|x, y| x.0.total_cmp(&y.0));
@@ -674,6 +726,37 @@ impl<'a> Ctx<'a> {
                     for &a in &pickups {
                         for (q, l) in carry_qty.iter_mut().zip(&acts[a as usize].load).take(dims) {
                             *q += l;
+                        }
+                    }
+                }
+                if !patterns.is_empty() && job.precedence.is_some() {
+                    // An explicit partial order can admit orders that do not
+                    // group pickups before deliveries, and the grouped ones
+                    // can all miss the clock (collections and drops that
+                    // alternate in time). Add those orders as contiguous
+                    // blocks when the job's own prefix loads stay admissible
+                    // and no activity must start after a later one's window
+                    // closes.
+                    let all: Vec<u16> = (0..acts.len() as u16).collect();
+                    let mut extra = 0;
+                    for order in permutations(&all) {
+                        if extra >= EXTRA_ORDERS {
+                            break;
+                        }
+                        let split = order
+                            .iter()
+                            .position(|&a| acts[a as usize].kind != ActivityKind::Pickup)
+                            .unwrap_or(order.len());
+                        let grouped = order[split..]
+                            .iter()
+                            .all(|&a| acts[a as usize].kind == ActivityKind::Delivery);
+                        if !grouped
+                            && topological(&order, &edges)
+                            && loads_admissible(&order, &acts, dims, &cap_max)
+                            && clock_consistent(&order, &acts, job)
+                        {
+                            patterns.push((order, Vec::new()));
+                            extra += 1;
                         }
                     }
                 }
@@ -801,6 +884,7 @@ impl<'a> Ctx<'a> {
             home: Vec::new(),
             stay: 0.,
             away: Vec::new(),
+            wide: false,
         }
     }
 
@@ -2641,6 +2725,24 @@ impl<'a> Ctx<'a> {
         near: Option<(&[u32], u32)>,
         out: &mut Vec<Cand>,
     ) {
+        for forced in &self.place_combos(v, j) {
+            self.screen(v, cache, route, j, near, forced, out);
+        }
+    }
+
+    /// `candidates` with the place of each activity fixed by `forced`, or
+    /// left to its cheapest permitted place (`FREE`).
+    #[allow(clippy::too_many_arguments)]
+    fn screen(
+        &self,
+        v: usize,
+        cache: &Cache,
+        route: &[Stop],
+        j: usize,
+        near: Option<(&[u32], u32)>,
+        forced: &[u8; 8],
+        out: &mut Vec<Cand>,
+    ) {
         let job = &self.jobs[j];
         let veh = &self.vehs[v];
         let o = &veh.rates;
@@ -2696,7 +2798,9 @@ impl<'a> Ctx<'a> {
                 } else {
                     let mut best: Option<(f64, usize, f64, f64)> = None;
                     for (pi, x) in act.alts.iter().enumerate() {
-                        if !x.allows(v) {
+                        if !x.allows(v)
+                            || (forced[a as usize] != FREE && forced[a as usize] as usize != pi)
+                        {
                             continue;
                         }
                         // A free-flow arrival can choose a closed place over a
@@ -2900,6 +3004,43 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Place choices `candidates` screens for job `j` on vehicle `v`: one
+    /// entry that takes the cheapest place per activity (`FREE`) or, when
+    /// `wide`, every combination of the places `v` may use, with the
+    /// following activities in view (at most `PLACE_COMBOS`, then the
+    /// cheapest-place entry as well).
+    fn place_combos(&self, v: usize, j: usize) -> Vec<[u8; 8]> {
+        let free = [FREE; 8];
+        let job = &self.jobs[j];
+        if !self.wide || job.acts.iter().all(|a| a.alts.is_empty()) {
+            return vec![free];
+        }
+        let mut combos = vec![free];
+        let mut out = Vec::new();
+        for (a, act) in job.acts.iter().enumerate() {
+            if act.alts.is_empty() {
+                continue;
+            }
+            let allowed: Vec<u8> = (0..act.alts.len())
+                .filter(|&pi| act.alts[pi].allows(v))
+                .map(|pi| pi as u8)
+                .collect();
+            out.clear();
+            for c in &combos {
+                for &pi in &allowed {
+                    let mut c = *c;
+                    c[a] = pi;
+                    out.push(c);
+                }
+            }
+            if out.len() > PLACE_COMBOS {
+                return vec![free];
+            }
+            std::mem::swap(&mut combos, &mut out);
+        }
+        combos
+    }
+
     fn build(&self, route: &[Stop], j: usize, c: &Cand, out: &mut Vec<Stop>) {
         let (a, b) = &self.jobs[j].patterns[c.pattern as usize];
         let (i, k) = (c.i as usize, c.k as usize);
@@ -2988,6 +3129,39 @@ struct Plan {
     fixed: Vec<Option<Route>>,
 }
 
+/// The kernel's xorshift state for `seed`: the SplitMix64 finalizer, so that
+/// every seed starts its own stream (`seed | 1` once made seeds 2 and 3 alike)
+/// and the state is never zero. Kernel plans are reproducible per seed within
+/// one engine version only.
+fn rng_stream(seed: u64) -> u64 {
+    let mut z = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    if z == 0 { 0x9e37_79b9_7f4a_7c15 } else { z }
+}
+
+/// Missing protected jobs, unassigned priority and unassigned count.
+type Cover = (usize, u64, usize);
+/// A plan's coverage, then its search cost.
+type Key = (Cover, f64);
+
+/// Whether plan key `a` is strictly better than `b`: better coverage, or the
+/// same coverage at a lower cost beyond rounding noise.
+fn better(a: &Key, b: &Key) -> bool {
+    a.0 < b.0 || (a.0 == b.0 && a.1 < b.1 - 1e-6)
+}
+
+/// Lexicographic worth of covered first-block matching jobs: protected,
+/// priority, critical, count (higher is better).
+type Worth = [i64; 4];
+
+fn add_worth(sum: &mut Worth, w: Worth, sign: i64) {
+    for (s, x) in sum.iter_mut().zip(w) {
+        *s += sign * x;
+    }
+}
+
 pub(super) struct KernelResult {
     pub state: State,
     pub iterations: usize,
@@ -3069,6 +3243,9 @@ struct Search<'a> {
     exhaustive: usize,
     /// The search starts from an annealed plan (see `WARM_START`).
     warm: bool,
+    /// When the caller wants the published plan (`solve`); the final descent
+    /// may use a little of the time between the search deadline and this.
+    publish_by: Instant,
 }
 
 /// Cells over the first and the last activity of every job, at their first
@@ -3638,7 +3815,31 @@ impl<'a> Search<'a> {
         true
     }
 
+    /// The cheapest replayed insertion of `j`, chosen into `best_buf`. When
+    /// cheapest places per activity leave protected work without one, places
+    /// are chosen again jointly (`Ctx::place_combos`); optional work keeps
+    /// the single fast screen.
     fn best_insertion(
+        &mut self,
+        j: usize,
+        vehicles: &[usize],
+        exact_tries: usize,
+    ) -> Option<(usize, f64)> {
+        let found = self.screened_insertion(j, vehicles, exact_tries);
+        if found.is_some()
+            || !self.required[j]
+            || self.ctx.wide
+            || self.ctx.jobs[j].acts.iter().all(|a| a.alts.is_empty())
+        {
+            return found;
+        }
+        self.ctx.wide = true;
+        let found = self.screened_insertion(j, vehicles, exact_tries);
+        self.ctx.wide = false;
+        found
+    }
+
+    fn screened_insertion(
         &mut self,
         j: usize,
         vehicles: &[usize],
@@ -4488,10 +4689,48 @@ impl<'a> Search<'a> {
 
     /// The solver's coverage order: missing protected jobs, unassigned
     /// priority, then unassigned count (lower is better).
-    fn cover(&self, list: &[usize]) -> (usize, u64, usize) {
+    fn cover(&self, list: &[usize]) -> Cover {
         let required = list.iter().filter(|&&j| self.required[j]).count();
         let priority = list.iter().map(|&j| self.ctx.p.jobs[j].priority).sum();
         (required, priority, list.len())
+    }
+
+    /// The order of every saved incumbent and committed repair: coverage of
+    /// the actual owners, then search cost (route costs plus any replan
+    /// preference).
+    fn key(&self) -> Key {
+        (self.cover(&self.unassigned()), self.total_cost())
+    }
+
+    /// `key` for guided ejection repair: the priority of missing protected
+    /// jobs does not count, so that repair, which also runs without search
+    /// iterations, never trades one protected job for another on priority
+    /// and keeps incumbent obligations. Protected coverage, the priority of
+    /// other work, count and cost still rank as in `key`.
+    fn repair_key(&self) -> Key {
+        let missing = self.unassigned();
+        let priority = missing
+            .iter()
+            .filter(|&&j| !self.required[j])
+            .map(|&j| self.ctx.p.jobs[j].priority)
+            .sum();
+        let protected = missing.iter().filter(|&&j| self.required[j]).count();
+        ((protected, priority, missing.len()), self.total_cost())
+    }
+
+    /// Install saved routes, rebuilding ownership and route caches.
+    fn load_routes(&mut self, routes: Vec<Vec<Stop>>) {
+        self.plan.routes = routes;
+        self.plan.owner.iter_mut().for_each(|o| *o = NONE);
+        for v in 0..self.plan.routes.len() {
+            for i in 0..self.plan.routes[v].len() {
+                let job = self.plan.routes[v][i].job as usize;
+                self.plan.owner[job] = v as u32;
+            }
+            if !self.plan.opaque[v] {
+                self.refresh(v);
+            }
+        }
     }
 
     fn unassigned(&self) -> Vec<usize> {
@@ -4794,8 +5033,7 @@ impl<'a> Search<'a> {
         if class.is_empty() || class.len() > 400 {
             return false;
         }
-        let before_unassigned = self.unassigned().len();
-        let before_cost = self.total_cost();
+        let before = self.key();
         // Pool and continuations.
         let mut pool: Vec<usize> = Vec::new();
         let mut cont: Vec<Vec<Stop>> = Vec::with_capacity(class.len());
@@ -4959,12 +5197,26 @@ impl<'a> Search<'a> {
                 self.cands = cands;
             }
         }
-        // Local search over choices: maximize covered critical jobs, then
-        // covered jobs. Moves give an uncovered job a slot, displacing jobs of
-        // that vehicle's current choice or stealing a partner from another.
+        // Local search over choices: maximize covered protected jobs, covered
+        // priority, covered critical jobs, then covered jobs, in that order
+        // (the plan order, with critical jobs ahead among equals). Moves give
+        // an uncovered job a slot, displacing jobs of that vehicle's current
+        // choice or stealing a partner from another.
         let mut choice: Vec<Option<usize>> = vec![None; class.len()];
         let mut owner: Vec<Option<usize>> = vec![None; pool.len()];
-        let weight = |pi: usize| -> i64 { if critical[pi] { 1000 } else { 1 } };
+        let worth: Vec<Worth> = pool
+            .iter()
+            .zip(&critical)
+            .map(|(&j, &crit)| {
+                [
+                    i64::from(self.required[j]),
+                    self.ctx.p.jobs[j].priority.min(i64::MAX as u64 / 4096) as i64,
+                    i64::from(crit),
+                    1,
+                ]
+            })
+            .collect();
+        let weight = |pi: usize| worth[pi];
         // Start from the current first blocks; search only improves on them.
         for ci in 0..class.len() {
             if current_block[ci].is_empty() {
@@ -4988,11 +5240,12 @@ impl<'a> Search<'a> {
                 }
             }
         }
-        let value = |owner: &[Option<usize>]| -> i64 {
-            (0..pool.len())
-                .filter(|&pi| owner[pi].is_some())
-                .map(&weight)
-                .sum()
+        let value = |owner: &[Option<usize>]| -> Worth {
+            let mut sum = [0; 4];
+            for pi in (0..pool.len()).filter(|&pi| owner[pi].is_some()) {
+                add_worth(&mut sum, weight(pi), 1);
+            }
+            sum
         };
         let mut best_value = value(&owner);
         let mut best_choice = choice.clone();
@@ -5012,7 +5265,7 @@ impl<'a> Search<'a> {
                 .copied()
                 .filter(|&pi| critical[pi])
                 .collect();
-            if crit.is_empty() && best_value % 1000 == 0 && step > 2000 {
+            if crit.is_empty() && (best_value[3] - best_value[2]) % 1000 == 0 && step > 2000 {
                 break;
             }
             let pick_from = if !crit.is_empty() && self.rand() % 4 != 0 {
@@ -5022,15 +5275,15 @@ impl<'a> Search<'a> {
             };
             let u = pick_from[(self.rand() as usize) % pick_from.len()];
             // Evaluate every option containing u.
-            let mut moves: Vec<(i64, usize, usize)> = Vec::new();
+            let mut moves: Vec<(Worth, usize, usize)> = Vec::new();
             for &(ci, oi) in &by_job[u] {
                 let jobs = &options[ci][oi].0;
                 // Other jobs of the option must be free, ours, or stealable.
-                let mut delta: i64 = 0;
+                let mut delta: Worth = [0; 4];
                 let mut feasible = true;
                 for &pi in jobs {
                     match owner[pi] {
-                        None => delta += weight(pi),
+                        None => add_worth(&mut delta, weight(pi), 1),
                         Some(c) if c == ci => {}
                         Some(_) => {
                             if tabu[pi] > step {
@@ -5046,7 +5299,7 @@ impl<'a> Search<'a> {
                 if let Some(cur) = choice[ci] {
                     for &pi in &options[ci][cur].0 {
                         if !jobs.contains(&pi) {
-                            delta -= weight(pi);
+                            add_worth(&mut delta, weight(pi), -1);
                         }
                     }
                 }
@@ -5056,10 +5309,10 @@ impl<'a> Search<'a> {
                 continue;
             }
             let top = moves.iter().map(|m| m.0).max().unwrap();
-            if top < 0 && self.rand() % 8 != 0 {
+            if top < [0; 4] && self.rand() % 8 != 0 {
                 continue;
             }
-            let candidates: Vec<&(i64, usize, usize)> =
+            let candidates: Vec<&(Worth, usize, usize)> =
                 moves.iter().filter(|m| m.0 == top).collect();
             let &(_, ci, oi) = candidates[(self.rand() as usize) % candidates.len()];
             // Apply: release ci's current jobs, steal partners from others.
@@ -5165,18 +5418,16 @@ impl<'a> Search<'a> {
                 }
             }
         }
-        let after_unassigned = self.unassigned().len();
-        let after_cost = self.total_cost();
-        let improved = ok
-            && (after_unassigned < before_unassigned
-                || (after_unassigned == before_unassigned && after_cost < before_cost - 1e-6));
+        let after = self.key();
+        let improved = ok && better(&after, &before);
         if self.diag {
             eprintln!(
                 "{}",
                 serde_json::json!({"event":"fleet_kernel_first_block_matching",
                 "class_vehicles":class.len(),"pool":pool.len(),
                 "matched":veh_jobs.iter().map(|x| x.len()).sum::<usize>(),
-                "before_unassigned":before_unassigned,"after_unassigned":after_unassigned,
+                "before_unassigned":before.0.2,"after_unassigned":after.0.2,
+                "before_missing_protected":before.0.0,"after_missing_protected":after.0.0,
                 "applied":improved})
             );
         }
@@ -5527,7 +5778,6 @@ impl<'a> Search<'a> {
             .count()
             .max(1);
         let avg = (self.total_cost() / assigned as f64).max(1.);
-        let penalty = 10. * avg;
         // Start and final temperatures relative to the mean cost per job,
         // the SISR ratio of 100 (Christiaens and Vanden Berghe use 100 and 1).
         // A complete plan that an earlier annealing already cooled restarts
@@ -5542,12 +5792,13 @@ impl<'a> Search<'a> {
         // The loop keeps the unassigned list (ascending), its coverage key and
         // the plan cost up to date from the routes each iteration touched,
         // and copies only changed routes into the best plan: none of these
-        // reads the whole fleet per iteration.
+        // reads the whole fleet per iteration. Acceptance compares coverage
+        // first and costs only at equal coverage, so no unassigned penalty
+        // enters the cost comparison (any such term would cancel).
         let mut current_unassigned = self.unassigned();
         let mut current_cover = self.cover(&current_unassigned);
         let mut current_cost = self.total_cost();
-        let mut current_f = current_cost + penalty * current_unassigned.len() as f64;
-        let mut best_key = (current_cover, current_cost);
+        let mut best_key: Key = (current_cover, current_cost);
         let mut best_routes = self.plan.routes.clone();
         // Routes that differ from `best_routes`; `stale` when all may.
         let mut changed: Vec<usize> = Vec::new();
@@ -5608,10 +5859,9 @@ impl<'a> Search<'a> {
                 current_unassigned = self.unassigned();
                 current_cover = self.cover(&current_unassigned);
                 current_cost = self.total_cost();
-                current_f = current_cost + penalty * current_unassigned.len() as f64;
                 let key = (current_cover, current_cost);
                 stale = true;
-                if key.0 < best_key.0 || (key.0 == best_key.0 && key.1 < best_key.1 - 1e-6) {
+                if better(&key, &best_key) {
                     best_key = key;
                     best_routes.clone_from(&self.plan.routes);
                     for v in changed.drain(..) {
@@ -5624,7 +5874,6 @@ impl<'a> Search<'a> {
             if iterations % 256 == 1 {
                 // Resynchronize the running sums.
                 current_cost = self.total_cost();
-                current_f = current_cost + penalty * current_unassigned.len() as f64;
                 fleet = (
                     self.plan.routes.iter().filter(|r| !r.is_empty()).count(),
                     self.plan.owner.iter().filter(|o| **o != NONE).count(),
@@ -5742,18 +5991,16 @@ impl<'a> Search<'a> {
             let cost = touched.iter().fold(current_cost, |sum, (v, _, old)| {
                 sum + self.plan.costs[*v] - old
             });
-            let f = cost + penalty * new_unassigned.len() as f64;
             let threshold =
                 -temperature * (((self.rand() >> 11) as f64 + 1.) / (1u64 << 53) as f64).ln();
             let new_cover = self.cover(&new_unassigned);
             let accept = new_cover < current_cover
-                || (new_cover == current_cover && f < current_f + threshold);
+                || (new_cover == current_cover && cost < current_cost + threshold);
             if accept {
                 accepted += 1;
                 current_unassigned = new_unassigned;
                 current_cover = new_cover;
                 current_cost = cost;
-                current_f = f;
                 for (v, _, _) in &touched {
                     if !is_changed[*v] {
                         is_changed[*v] = true;
@@ -5761,7 +6008,7 @@ impl<'a> Search<'a> {
                     }
                 }
                 let key = (current_cover, cost);
-                if key.0 < best_key.0 || (key.0 == best_key.0 && key.1 < best_key.1 - 1e-6) {
+                if better(&key, &best_key) {
                     if key.0 < best_key.0 && self.diag {
                         eprintln!(
                             "{}",
@@ -5800,24 +6047,21 @@ impl<'a> Search<'a> {
             }
         }
         // Publish the best state found.
-        let current_key = (self.cover(&self.unassigned()), self.total_cost());
+        let current_key = self.key();
         if best_key.0 < current_key.0 || (best_key.0 == current_key.0 && best_key.1 < current_key.1)
         {
-            self.plan.routes = best_routes;
-            self.plan.owner.iter_mut().for_each(|o| *o = NONE);
-            for v in 0..self.plan.routes.len() {
-                for s in self.plan.routes[v].clone() {
-                    self.plan.owner[s.job as usize] = v as u32;
-                }
-                if !self.plan.opaque[v] {
-                    self.refresh(v);
-                }
-            }
+            self.load_routes(best_routes);
         }
-        // A last descent on the published plan, SWAP* included.
+        // A last descent on the published plan, SWAP* included. It may run
+        // past the search deadline into at most a quarter of the time kept
+        // back for publication.
+        let now = Instant::now();
+        let spare = self.publish_by.saturating_duration_since(deadline) / 4;
+        let polish_end =
+            (now + std::time::Duration::from_millis(50)).min(deadline.max(now) + spare);
         let swap_star = self.swap_star;
         self.swap_star = swap_star.max(10);
-        self.polish_all(Instant::now() + std::time::Duration::from_millis(50));
+        self.polish_all(polish_end);
         self.swap_star = swap_star;
         if self.diag {
             eprintln!(
@@ -5918,14 +6162,11 @@ impl<'a> Search<'a> {
         pool.sort_by_key(|&j| (self.required[j], self.ctx.p.jobs[j].priority));
 
         let mut penalty = vec![1u32; self.ctx.jobs.len()];
-        // Repair never trades one protected job for another on priority:
-        // only fewer missing protected jobs, then fewer unassigned, count.
-        let repair_key = |s: &Self, pool: &[usize]| {
-            let c = s.cover(pool);
-            (c.0, c.2)
-        };
-        let mut best_missing = repair_key(self, &pool);
-        let mut best_cost = self.total_cost();
+        // The saved plan follows the plan order over actual owners, except
+        // that repair never trades one protected job for another on priority
+        // (it preserves incumbent obligations; see `repair_key`). The pool may
+        // lag behind the owners after a perturbation.
+        let mut best = self.repair_key();
         let mut best_routes = self.plan.routes.clone();
         let mut steps = 0usize;
         let mut since_best = 0usize;
@@ -5966,19 +6207,17 @@ impl<'a> Search<'a> {
                     }
                 }
             }
-            let missing = repair_key(self, &pool);
-            let cost = self.total_cost();
-            if missing < best_missing || (missing == best_missing && cost < best_cost - 1e-9) {
-                if missing < best_missing {
+            let key = self.repair_key();
+            if better(&key, &best) {
+                if key.0 < best.0 {
                     since_best = 0;
                 }
-                best_missing = missing;
-                best_cost = cost;
-                best_routes = self.plan.routes.clone();
+                best = key;
+                best_routes.clone_from(&self.plan.routes);
                 if self.diag {
                     eprintln!(
                         "{}",
-                        serde_json::json!({"event":"fleet_kernel_ges_improved","missing":missing,"steps":steps})
+                        serde_json::json!({"event":"fleet_kernel_ges_improved","missing":key.0,"steps":steps})
                     );
                 }
             }
@@ -5987,22 +6226,11 @@ impl<'a> Search<'a> {
             eprintln!(
                 "{}",
                 serde_json::json!({"event":"fleet_kernel_ges_moves","direct":direct,
-                "eject_one":ejected1,"eject_two":ejected2,"stuck":stuck,"final_pool":pool.len(),"best":best_missing})
+                "eject_one":ejected1,"eject_two":ejected2,"stuck":stuck,"final_pool":pool.len(),"best":best.0})
             );
         }
-        let current_missing = repair_key(self, &pool);
-        if current_missing > best_missing
-            || (current_missing == best_missing && self.total_cost() > best_cost + 1e-9)
-        {
-            // Restore the best snapshot and rebuild ownership and caches.
-            self.plan.routes = best_routes;
-            self.plan.owner.iter_mut().for_each(|o| *o = NONE);
-            for v in 0..self.plan.routes.len() {
-                for s in self.plan.routes[v].clone() {
-                    self.plan.owner[s.job as usize] = v as u32;
-                }
-                self.refresh(v);
-            }
+        if better(&best, &self.repair_key()) {
+            self.load_routes(best_routes);
         }
         steps
     }
@@ -6428,7 +6656,7 @@ fn prepare<'a>(
         cands: Vec::new(),
         buf: Vec::new(),
         best_buf: Vec::new(),
-        rng: seed | 1,
+        rng: rng_stream(seed),
         blink: 0,
         twin: twins(p),
         stamp: vec![0; nv],
@@ -6476,6 +6704,7 @@ fn prepare<'a>(
         slot_veh: vec![0; nv],
         seen_stamp: 0,
         warm: incumbent.is_some() && WARM_START.with(|w| w.get()),
+        publish_by: Instant::now(),
         exhaustive: EXHAUSTIVE_VEHICLES,
     };
     search.index_neighbourhoods();
@@ -6532,6 +6761,7 @@ pub(super) fn solve(
     let diag = std::env::var_os("ROUTEFORGE_DIAGNOSTICS").is_some();
     let nv = p.vehicles.len();
     let mut search = prepare(p, eligible, incumbent, seed, diag);
+    search.publish_by = publish_by;
     let mut opaque_routes = 0usize;
     for v in 0..nv {
         if !search.refresh(v) {
@@ -6590,6 +6820,17 @@ pub(super) fn solve(
                 "elapsed_ms":started.elapsed().as_millis(),"evaluations":search.ctx.evaluations})
         );
     }
+    // Every later repair phase starts from, and must not publish worse than,
+    // the best plan saved so far.
+    let mut saved = (search.key(), search.plan.routes.clone());
+    let keep_best = |search: &mut Search<'_>, saved: &mut (Key, Vec<Vec<Stop>>)| {
+        let now = search.key();
+        if better(&saved.0, &now) {
+            search.load_routes(saved.1.clone());
+        } else if better(&now, &saved.0) {
+            *saved = (now, search.plan.routes.clone());
+        }
+    };
     let may_search = p.config.max_iterations > 0 && !search.single_block_construction;
     if may_search
         && std::env::var_os("ROUTEFORGE_KERNEL_NO_MATCHING").is_none()
@@ -6611,6 +6852,7 @@ pub(super) fn solve(
                 }
             }
         }
+        keep_best(&mut search, &mut saved);
     }
     if may_search && search.unassigned().len() <= 50 {
         for u in search.unassigned() {
@@ -6619,6 +6861,7 @@ pub(super) fn solve(
             }
             search.tail_swap_insert(u, deadline);
         }
+        keep_best(&mut search, &mut saved);
     }
     let steps = if search.single_block_construction {
         0
@@ -6632,6 +6875,8 @@ pub(super) fn solve(
     } else {
         search.lns(deadline)
     };
+    keep_best(&mut search, &mut saved);
+    drop(saved);
     if diag {
         eprintln!(
             "{}",

@@ -930,7 +930,19 @@ impl<'a> Search<'a> {
                 }
             }
             next.sort_by(|a, b| a.2.total_cmp(&b.2));
-            next.dedup_by(|a, b| a.0 == b.0);
+            // Equal sequences reach the beam through several insertion
+            // orders; copies would crowd out distinct candidates. The rest of
+            // the route keeps its order, so the job's positions identify one.
+            let mut seen = HashSet::new();
+            next.retain(|(route, _, _)| {
+                let placed: Vec<_> = route
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| s.job == job)
+                    .map(|(i, s)| (i, s.activity))
+                    .collect();
+                seen.insert(placed)
+            });
             next.truncate(self.p.config.insertion_beam);
             beam = next;
         }

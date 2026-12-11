@@ -476,3 +476,98 @@ fn cli_roundtrips_canonical_request_and_verified_result_as_json() {
     assert_eq!(best.evaluation.projected_contribution_minor, 0);
     routeforge::verify(&req.problem, &best.solution).unwrap();
 }
+
+fn profit_request(distances: &[f64], revenues: &[u64], max_candidates: usize) -> Request {
+    let mut t = terms(
+        Policy::ProfitFirst,
+        (0..distances.len())
+            .map(|i| {
+                let job = format!("job-{i}");
+                contract(
+                    &format!("c-{i}"),
+                    &[(job.as_str(), 1)],
+                    revenues[i],
+                    Reward::AllOrNothing,
+                )
+            })
+            .collect(),
+    );
+    t.costs.per_km_minor = 10;
+    let mut p = problem(distances, 1, distances.len() as f64);
+    // Every selection is physically servable; only money separates them.
+    p.vehicles[0].shift.end_s = 1e6;
+    for job in &mut p.jobs {
+        job.activities[0].places[0].windows[0].end_s = 1e6;
+    }
+    Request {
+        problem: p,
+        terms: t,
+        time_limit_ms: 5000,
+        max_candidates,
+    }
+}
+
+fn served(plan: &routeforge_business::Plan) -> Vec<String> {
+    let mut ids: Vec<String> = plan
+        .solution
+        .routes
+        .iter()
+        .flat_map(|r| r.stops.iter().map(|s| format!("job-{}", s.job)))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+#[test]
+fn a_cheap_contract_alone_is_selected_over_costly_high_revenue_work() {
+    // Contributions: none 0, A -300, B -290, C 60, AB -210, AC -240, BC -230, ABC -150.
+    let req = profit_request(&[-20000., -19000., 1000.], &[100, 90, 80], 128);
+    let result = optimize(&req).unwrap();
+    assert!(result.within_budget);
+    let generated = result.generated_candidates;
+    let best = result.best.unwrap();
+    assert_eq!(served(&best), ["job-2"]);
+    assert_eq!(best.evaluation.projected_revenue_minor, 80);
+    assert_eq!(best.evaluation.operating_cost_minor, 20);
+    assert_eq!(best.evaluation.projected_contribution_minor, 60);
+    routeforge::verify(&req.problem, &best.solution).unwrap();
+    // All eight subsets of the three contracts fit within the cap.
+    assert_eq!(generated, 8);
+}
+
+#[test]
+fn two_nearby_contracts_profitable_only_together_are_selected_together() {
+    // A truck costs 100; either delivery alone loses, both together earn 18.
+    let mut req = profit_request(&[1000., 1100., -20000.], &[70, 70, 100], 128);
+    req.terms.costs.per_vehicle_minor = 100;
+    let best = optimize(&req).unwrap().best.unwrap();
+    assert_eq!(served(&best), ["job-0", "job-1"]);
+    assert_eq!(best.evaluation.projected_contribution_minor, 140 - 22 - 100);
+    routeforge::verify(&req.problem, &best.solution).unwrap();
+}
+
+#[test]
+fn a_cheap_contract_is_tried_alone_when_subsets_exceed_the_candidate_cap() {
+    // Nine contracts make 512 subsets; the bounded portfolio still tries each
+    // contract alone after its revenue prefixes.
+    // Far work in both directions loses money in every combination.
+    let mut distances: Vec<f64> = (0..8)
+        .map(|i| {
+            if i % 2 == 0 {
+                -50000. - 100. * i as f64
+            } else {
+                50000. + 100. * i as f64
+            }
+        })
+        .collect();
+    distances.push(1000.);
+    let mut revenues: Vec<u64> = (0..8).map(|i| 100 + i).collect();
+    revenues.push(80);
+    let req = profit_request(&distances, &revenues, 32);
+    let result = optimize(&req).unwrap();
+    assert!(result.generated_candidates <= 32);
+    let best = result.best.unwrap();
+    assert_eq!(served(&best), ["job-8"]);
+    assert_eq!(best.evaluation.projected_contribution_minor, 60);
+}

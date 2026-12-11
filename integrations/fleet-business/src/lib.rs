@@ -366,7 +366,13 @@ fn protected(p: &Problem) -> HashSet<&str> {
         .collect()
 }
 
-/// Small, deterministic selection portfolio. This is not subset enumeration.
+/// Deterministic selection portfolio over optional bundles: each contract's
+/// optional pieces form one bundle, and each optional job outside every
+/// contract its own. Every bundle subset is tried when all fit within
+/// `max_candidates`; otherwise the protected base, everything, revenue
+/// prefixes, each bundle alone, all-but-one-contract sets and pairs of
+/// bundles, in that order, up to the cap. Each selection is still routed by a
+/// bounded search, so no economic optimum is proved either way.
 fn selections(request: &Request) -> Vec<Vec<usize>> {
     let p = &request.problem;
     let mandatory = protected(p);
@@ -389,11 +395,6 @@ fn selections(request: &Request) -> Vec<Vec<usize>> {
         }
         candidates.len() >= request.max_candidates
     };
-    // Include the protected baseline early: cost/time can intentionally decline optional work.
-    push(base.clone());
-    if push((0..p.jobs.len()).collect()) {
-        return candidates;
-    }
     let ids: HashMap<_, _> = p
         .jobs
         .iter()
@@ -402,7 +403,53 @@ fn selections(request: &Request) -> Vec<Vec<usize>> {
         .collect();
     let mut contracts: Vec<_> = request.terms.contracts.iter().collect();
     contracts.sort_by(|a, b| b.revenue_minor.cmp(&a.revenue_minor).then(a.id.cmp(&b.id)));
-    let mut cumulative = base;
+    let mut bundles: Vec<Vec<usize>> = contracts
+        .iter()
+        .map(|c| {
+            c.pieces
+                .iter()
+                .filter(|piece| !mandatory.contains(piece.job_id.as_str()))
+                .map(|piece| ids[piece.job_id.as_str()])
+                .collect::<Vec<_>>()
+        })
+        .filter(|optional| !optional.is_empty())
+        .collect();
+    let in_contract: HashSet<&str> = contracts
+        .iter()
+        .flat_map(|c| c.pieces.iter().map(|piece| piece.job_id.as_str()))
+        .collect();
+    bundles.extend(
+        p.jobs
+            .iter()
+            .enumerate()
+            .filter(|(_, j)| {
+                !mandatory.contains(j.id.as_str()) && !in_contract.contains(j.id.as_str())
+            })
+            .map(|(i, _)| vec![i]),
+    );
+    let with = |chosen: &[usize]| {
+        let mut selected = base.clone();
+        for &b in chosen {
+            selected.extend(&bundles[b]);
+        }
+        selected
+    };
+    // Include the protected baseline early: cost/time can intentionally decline optional work.
+    push(base.clone());
+    if push((0..p.jobs.len()).collect()) {
+        return candidates;
+    }
+    if bundles.len() < usize::BITS as usize && (1usize << bundles.len()) <= request.max_candidates {
+        // Every subset, fewer bundles first.
+        let mut masks: Vec<usize> = (1..(1usize << bundles.len()) - 1).collect();
+        masks.sort_by_key(|m| (m.count_ones(), *m));
+        for m in masks {
+            let chosen: Vec<usize> = (0..bundles.len()).filter(|b| m >> b & 1 == 1).collect();
+            push(with(&chosen));
+        }
+        return candidates;
+    }
+    let mut cumulative = base.clone();
     for c in &contracts {
         let optional: Vec<_> = c
             .pieces
@@ -415,7 +462,14 @@ fn selections(request: &Request) -> Vec<Vec<usize>> {
         }
         cumulative.extend(optional);
         if push(cumulative.clone()) {
-            break;
+            return candidates;
+        }
+    }
+    // A cheap bundle can be the only profitable one, away from the costly
+    // high-revenue work that prefixes add first.
+    for b in 0..bundles.len() {
+        if push(with(&[b])) {
+            return candidates;
         }
     }
     for c in contracts.iter().rev() {
@@ -433,7 +487,15 @@ fn selections(request: &Request) -> Vec<Vec<usize>> {
                 .map(|(i, _)| i)
                 .collect(),
         ) {
-            break;
+            return candidates;
+        }
+    }
+    // Two bundles can share one trip and be profitable only together.
+    for a in 0..bundles.len() {
+        for b in a + 1..bundles.len() {
+            if push(with(&[a, b])) {
+                return candidates;
+            }
         }
     }
     candidates
