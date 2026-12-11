@@ -103,6 +103,27 @@ impl Rng {
         }
     }
 }
+/// What an inner search reads from its caller's thread: the replan
+/// preference and the transfer pairs that must ride distinct vehicles. Pool
+/// threads start without either, so every worker runs inside the captured
+/// context.
+struct CallerContext {
+    stay: Option<fleet_kernel::Stay>,
+    pairs: Vec<(String, String)>,
+}
+impl CallerContext {
+    fn capture() -> Self {
+        Self {
+            stay: fleet_kernel::Stay::current(),
+            pairs: crate::transfers::kernel_pairs(),
+        }
+    }
+    fn run<T>(&self, f: impl FnOnce() -> T) -> T {
+        fleet_kernel::Stay::scoped(self.stay.clone(), || {
+            crate::transfers::with_kernel_pairs(self.pairs.clone(), f)
+        })
+    }
+}
 struct Candidate {
     vehicle: usize,
     route: Route,
@@ -2755,6 +2776,7 @@ fn recombine_components(
     p: &Problem,
     eligible: &[Arc<[usize]>],
     results: &[(State, usize, usize)],
+    stay: Option<&fleet_kernel::Stay>,
 ) -> Option<State> {
     if results.len() < 2 || p.vehicles.len() < 2 {
         return None;
@@ -2818,7 +2840,8 @@ fn recombine_components(
     let mut missing = vec![vec![false; p.jobs.len()]; results.len()];
     for (worker, (state, _, _)) in results.iter().enumerate() {
         for (vehicle, route) in state.routes.iter().enumerate() {
-            scores[worker][vehicle_component[vehicle]].cost += route.objective_cost;
+            scores[worker][vehicle_component[vehicle]].cost +=
+                route.objective_cost + stay.map_or(0., |s| s.route_cost(vehicle, route));
         }
         for &job in &state.unassigned {
             missing[worker][job] = true;
@@ -3346,6 +3369,27 @@ fn polish_ms(p: &Problem) -> u64 {
     (if p.jobs.len() <= 200 { 1500 } else { 300 }).min(p.config.time_limit_ms / 10)
 }
 
+/// The replan preference of the solve on this thread, priced on the routes
+/// of a published plan; zero without one.
+pub(crate) fn reassignment_price(p: &Problem, routes: &[Route]) -> f64 {
+    let Some(stay) = fleet_kernel::Stay::current() else {
+        return 0.;
+    };
+    let vehicles: HashMap<&str, usize> = p
+        .vehicles
+        .iter()
+        .enumerate()
+        .map(|(v, vehicle)| (vehicle.id.as_str(), v))
+        .collect();
+    routes
+        .iter()
+        .filter_map(|route| {
+            let v = *vehicles.get(route.vehicle_id.as_str())?;
+            Some(stay.route_cost(v, route))
+        })
+        .sum()
+}
+
 /// Kernel re-timing of a fixed sequence and its chosen places for
 /// coordinators (see `transfers`).
 pub(crate) fn kernel_retime(
@@ -3642,11 +3686,12 @@ pub(crate) fn solve_uncoupled(
             .num_threads(workers)
             .build()
             .map_err(|e| vec![e.to_string()])?;
+        let context = CallerContext::capture();
         pool.install(|| {
             (0..workers)
                 .into_par_iter()
                 .map(|i| {
-                    fleet_kernel::Stay::scoped(stay.clone(), || {
+                    context.run(|| {
                         worker(
                             p,
                             &eligible,
@@ -3664,13 +3709,15 @@ pub(crate) fn solve_uncoupled(
     let search_elapsed = start.elapsed().as_millis();
     let iterations = results.iter().map(|r| r.1).sum();
     let evaluations = results.iter().map(|r| r.2).sum();
-    let combined = recombine_components(p, &eligible, &results);
+    // Workers and recombined components compete in the order their searches
+    // used: coverage, then cost with the price of reassigned jobs.
+    let combined = recombine_components(p, &eligible, &results, stay.as_ref());
     let (mut best, _, _) = results
         .into_iter()
-        .min_by(|a, b| a.0.compare(&b.0, p))
+        .min_by(|a, b| a.0.compare_staying(&b.0, p, stay.as_ref()))
         .expect("at least one worker");
     if let Some(combined) = combined {
-        if combined.compare(&best, p) == Ordering::Less {
+        if combined.compare_staying(&best, p, stay.as_ref()) == Ordering::Less {
             best = combined;
         }
     }
@@ -4054,12 +4101,103 @@ mod component_tests {
                 0,
             ),
         ];
-        let combined = recombine_components(&p, &eligibility(&p), &states).unwrap();
+        let combined = recombine_components(&p, &eligibility(&p), &states, None).unwrap();
         assert!(combined.unassigned.is_empty());
         for (vehicle, route) in combined.routes.iter().enumerate() {
             assert_eq!(route.stops.len(), 1);
             assert_eq!(route.stops[0].job, vehicle);
             schedule(&p, &net, vehicle, &route.stops, None).unwrap();
         }
+    }
+
+    #[test]
+    fn pool_workers_see_their_callers_replan_preference_and_transfer_pairs() {
+        let pairs = vec![("farm-hub".to_string(), "hub-shop".to_string())];
+        let stay = fleet_kernel::Stay {
+            price: 7.,
+            home: Arc::from(vec![1u32]),
+        };
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap();
+        let seen = || {
+            (
+                fleet_kernel::Stay::current().map(|s| (s.price, s.home.to_vec())),
+                crate::transfers::kernel_pairs(),
+            )
+        };
+        let expected = (Some((7., vec![1])), pairs.clone());
+        crate::transfers::with_kernel_pairs(pairs, || {
+            fleet_kernel::Stay::scoped(Some(stay), || {
+                let context = CallerContext::capture();
+                let workers: Vec<_> = pool.install(|| {
+                    (0..8)
+                        .into_par_iter()
+                        .map(|_| (context.run(seen), seen()))
+                        .collect()
+                });
+                for (inside, after) in workers {
+                    assert_eq!(inside, expected);
+                    // A pool thread keeps nothing of the caller afterwards.
+                    assert_eq!(after, (None, vec![]));
+                }
+            })
+        });
+        assert_eq!(seen(), (None, vec![]));
+    }
+
+    /// Trucks v0 and v1 may serve jobs j0 and j1, truck v2 only job j2. One
+    /// worker keeps the previous owners; the other swaps j0 and j1 for one
+    /// unit less.
+    #[test]
+    fn worker_reduction_and_recombination_price_reassigned_jobs() {
+        let p: Problem = serde_json::from_value(serde_json::json!({
+            "locations":["depot","left","right","up"],"resources":["load"],
+            "travel":{"kind":"synthetic_euclidean","coordinates_m":[[0.,0.],[-10.,0.],[10.,0.],[0.,10.]],"speed_mps":1.},
+            "vehicles":(0..3).map(|i| serde_json::json!({"id":format!("v{i}"),"start":0,"end":0,
+                "capacity":[1.],"shift":{"start_s":0.,"end_s":100.}})).collect::<Vec<_>>(),
+            "jobs":(0..3).map(|i| serde_json::json!({"id":format!("j{i}"),
+                "initial_load":[1.],"activities":[{"id":"drop","kind":"delivery","load_change":[-1.],
+                "places":[{"location":i + 1,"windows":[{"start_s":0.,"end_s":100.}]}]}]})).collect::<Vec<_>>()
+        }))
+        .unwrap();
+        let net = Network::new(&p);
+        let route = |v: usize, job: usize| {
+            schedule(&p, &net, v, &[StopRef { job, activity: 0 }], None).unwrap()
+        };
+        let stayed = State {
+            routes: vec![route(0, 0), route(1, 1), route(2, 2)],
+            unassigned: vec![],
+        };
+        let mut swapped = State {
+            routes: vec![route(0, 1), route(1, 0), route(2, 2)],
+            unassigned: vec![],
+        };
+        swapped.routes[0].objective_cost -= 1.;
+        let stay = fleet_kernel::Stay {
+            price: 5.,
+            home: Arc::from(vec![0u32, 1, 2]),
+        };
+        assert_eq!(swapped.compare(&stayed, &p), Ordering::Less);
+        assert_eq!(
+            swapped.compare_staying(&stayed, &p, Some(&stay)),
+            Ordering::Greater
+        );
+        let eligible: Vec<Arc<[usize]>> =
+            vec![Arc::from([0usize, 1]), Arc::from([0usize, 1]), Arc::from([2usize])];
+        let results = vec![(swapped.clone(), 0, 0), (stayed.clone(), 0, 0)];
+        let owners = |state: &State| -> Vec<usize> {
+            state.routes.iter().map(|r| r.stops[0].job).collect()
+        };
+        let free = recombine_components(&p, &eligible, &results, None).unwrap();
+        assert_eq!(owners(&free), [1, 0, 2]);
+        let kept = recombine_components(&p, &eligible, &results, Some(&stay)).unwrap();
+        assert_eq!(owners(&kept), [0, 1, 2]);
+        fleet_kernel::Stay::scoped(Some(stay), || {
+            assert_eq!(reassignment_price(&p, &stayed.routes), 0.);
+            assert_eq!(reassignment_price(&p, &swapped.routes), 10.);
+        });
+        assert_eq!(reassignment_price(&p, &swapped.routes), 0.);
     }
 }

@@ -739,7 +739,10 @@ fn better(p: &Problem, candidate: &Solution, incumbent: &Solution) -> bool {
         )
     };
     let (a, b) = (score(candidate), score(incumbent));
-    a < b || (a == b && candidate.objective_cost < incumbent.objective_cost)
+    // At equal coverage, the order the inner searches used: cost with the
+    // price of jobs moved off the caller's plan.
+    let cost = |s: &Solution| s.objective_cost + crate::solver::reassignment_price(p, &s.routes);
+    a < b || (a == b && cost(candidate) < cost(incumbent))
 }
 
 fn accumulate(total: &mut Statistics, part: &Statistics) {
@@ -785,17 +788,27 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The transfer pairs the kernel on this thread keeps on distinct vehicles.
+pub(crate) fn kernel_pairs() -> Vec<(String, String)> {
+    KERNEL_TRANSFERS.with(|pairs| pairs.borrow().clone())
+}
+
+/// Run `f` with `pairs` as this thread's transfer pairs, restoring the
+/// previous ones afterwards.
+pub(crate) fn with_kernel_pairs<T>(pairs: Vec<(String, String)>, f: impl FnOnce() -> T) -> T {
+    let before = KERNEL_TRANSFERS.with(|x| x.replace(pairs));
+    let out = f();
+    KERNEL_TRANSFERS.with(|x| *x.borrow_mut() = before);
+    out
+}
+
 pub(crate) fn solve(p: &Problem, seed: Option<&Solution>) -> Result<Solution, Vec<String>> {
-    KERNEL_TRANSFERS.with(|pairs| {
-        *pairs.borrow_mut() = p
-            .transfers
-            .iter()
-            .map(|t| (t.from_job_id.clone(), t.to_job_id.clone()))
-            .collect()
-    });
-    let result = solve_coordinated(p, seed);
-    KERNEL_TRANSFERS.with(|pairs| pairs.borrow_mut().clear());
-    result
+    let pairs = p
+        .transfers
+        .iter()
+        .map(|t| (t.from_job_id.clone(), t.to_job_id.clone()))
+        .collect();
+    with_kernel_pairs(pairs, || solve_coordinated(p, seed))
 }
 
 fn solve_coordinated(p: &Problem, seed: Option<&Solution>) -> Result<Solution, Vec<String>> {

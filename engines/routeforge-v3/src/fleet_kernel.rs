@@ -412,20 +412,27 @@ impl Stay {
         STAY.with(|s| *s.borrow_mut() = before);
         out
     }
-    /// The price of the jobs of `routes` that are not on their home vehicle.
+    /// The price of the jobs of `routes`, one per vehicle, that are not on
+    /// their home vehicle.
     pub(super) fn cost(&self, routes: &[Route]) -> f64 {
-        let mut moved = 0usize;
-        let mut jobs: Vec<usize> = Vec::new();
-        for (v, route) in routes.iter().enumerate() {
-            jobs.clear();
-            jobs.extend(route.stops.iter().map(|s| s.job));
-            jobs.sort_unstable();
-            jobs.dedup();
-            for &j in &jobs {
+        routes
+            .iter()
+            .enumerate()
+            .map(|(v, route)| self.route_cost(v, route))
+            .sum()
+    }
+    /// `cost` of vehicle `v` serving `route`.
+    pub(super) fn route_cost(&self, v: usize, route: &Route) -> f64 {
+        let mut jobs: Vec<usize> = route.stops.iter().map(|s| s.job).collect();
+        jobs.sort_unstable();
+        jobs.dedup();
+        let moved = jobs
+            .iter()
+            .filter(|&&j| {
                 let home = self.home.get(j).copied().unwrap_or(NONE);
-                moved += usize::from(home != NONE && home != v as u32);
-            }
-        }
+                home != NONE && home != v as u32
+            })
+            .count();
         self.price * moved as f64
     }
     /// The same preference for a derived problem that keeps `jobs` and
@@ -4464,7 +4471,8 @@ impl<'a> Search<'a> {
     /// The `GRANULAR` jobs closest to `j` by the proximity of Vidal et al.
     /// (2013): travel distance plus 0.2 times the least waiting and 1.0 times
     /// the least time-window violation between the two first activities, in
-    /// the better of the two orders, at their first places.
+    /// the better of the two orders, at their first places. Nearest first:
+    /// SWAP* tries a prefix.
     fn proximity_list(&self, j: usize) -> Box<[u32]> {
         let first = |x: usize| {
             let job = &self.ctx.jobs[x];
@@ -4488,10 +4496,12 @@ impl<'a> Search<'a> {
             })
             .filter(|(score, _)| score.is_finite())
             .collect();
+        let order = |x: &(f64, u32), y: &(f64, u32)| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1));
         if all.len() > GRANULAR {
-            all.select_nth_unstable_by(GRANULAR - 1, |x, y| x.0.total_cmp(&y.0));
+            all.select_nth_unstable_by(GRANULAR - 1, order);
             all.truncate(GRANULAR);
         }
+        all.sort_unstable_by(order);
         all.into_iter().map(|(_, x)| x).collect()
     }
 
@@ -5086,6 +5096,9 @@ impl<'a> Search<'a> {
                 return false;
             }
             for (pi, &j) in pool.iter().enumerate() {
+                if pi % 64 == 63 && Instant::now() >= deadline {
+                    return false;
+                }
                 if !self.ctx.eligible[j].contains(&v) {
                     continue;
                 }
@@ -5146,6 +5159,9 @@ impl<'a> Search<'a> {
             }
             if cap[ci] >= 2 {
                 for x in 0..singles.len() {
+                    if Instant::now() >= deadline {
+                        return false;
+                    }
                     for y in x + 1..singles.len() {
                         let (pa, pb) = (singles[x].1, singles[y].1);
                         if let Some((_, r)) = self.best_block(v, &[pool[pa], pool[pb]], &cont[ci]) {
@@ -7394,6 +7410,49 @@ mod tests {
         assert!(indexed.total_cost() <= scan.total_cost() * 1.2);
     }
 
+    #[test]
+    fn every_seed_starts_its_own_nonzero_random_stream() {
+        let draws = |seed: u64| {
+            let mut x = rng_stream(seed);
+            assert_ne!(x, 0, "seed {seed}");
+            // Xorshift, as `Search::rand` steps it.
+            (0..4)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 7;
+                    x ^= x << 17;
+                    x
+                })
+                .collect::<Vec<_>>()
+        };
+        for pair in [(2, 3), (42, 43), (0, 1), (u64::MAX - 1, u64::MAX)] {
+            assert_ne!(draws(pair.0), draws(pair.1), "{pair:?}");
+        }
+        let mut first: Vec<u64> = (0..1000).map(|s| draws(s)[0]).collect();
+        first.sort_unstable();
+        first.dedup();
+        assert_eq!(first.len(), 1000);
+    }
+
+    #[test]
+    fn local_search_neighbours_are_the_nearest_jobs_in_order() {
+        // Equal windows: proximity is the distance between first pickups.
+        let p = planar_fleet(120, 4, false, 0);
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let search = prepare(&p, &eligible, None, 7, false);
+        let site = |x: usize| search.ctx.jobs[x].acts[0].loc;
+        for j in [0, 17, 63, 119] {
+            let apart = |x: u32| {
+                let (a, b) = (site(j), site(x as usize));
+                search.ctx.dist(a, b).min(search.ctx.dist(b, a))
+            };
+            let mut all: Vec<f64> = (0..120u32).filter(|&x| x != j as u32).map(apart).collect();
+            all.sort_by(f64::total_cmp);
+            let list = search.proximity_list(j);
+            let got: Vec<f64> = list.iter().map(|&x| apart(x)).collect();
+            assert_eq!(got, all[..GRANULAR], "job {j}");
+        }
+    }
     #[test]
     fn indexed_neighbourhoods_hold_the_nearest_jobs_and_a_close_eligible_route() {
         let p = planar_fleet(2400, 400, false, 0);
