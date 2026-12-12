@@ -52,6 +52,12 @@ jobs:
           ROUTEFORGE_KERNEL: "1"
         run: cargo test --locked --release
 
+      - name: Check benchmark runners against the current engine
+        if: matrix.crate == 'engines/routeforge-v3'
+        run: |
+          for runner in ../../research/fleet-{operations,quality}-2026-10-19/benchmark/runner; do
+            cargo check --locked --manifest-path "$runner/Cargo.toml"
+          done
       - name: Check the library from a fresh application
         if: matrix.crate == 'engines/routeforge-v3'
         run: |

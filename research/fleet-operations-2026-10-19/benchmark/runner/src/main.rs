@@ -544,6 +544,12 @@ fn change_world(
                 end_s: 1_000_000.,
             }],
             forbidden_windows: vec![],
+            allowed_passenger_groups: vec![
+                PassengerGroup::Male,
+                PassengerGroup::Female,
+                PassengerGroup::Unspecified,
+            ],
+            rest: None,
         });
         let current = state
             .current_driver_id
