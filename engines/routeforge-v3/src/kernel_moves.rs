@@ -1,38 +1,17 @@
-//! Search moves of the fleet kernel that are not enabled by default.
-//!
-//! None of them has a matched benchmark yet, so each runs only when
-//! `ROUTEFORGE_TRIALS` names it. Every move changes whole jobs, is kept only
-//! after the kernel's full replay of each affected route, and is undone
-//! otherwise; published plans still pass the independent verifier.
+//! Chains of stops, the undo record of search steps, and the steps that stay
+//! under trial.
 
 use super::*;
 
 /// The routes a step changed, as they were before it: vehicle, stops, cost.
 pub(super) type Touched = Vec<(usize, Vec<Stop>, f64)>;
 
-/// Longest distance in stops a chain moves within its route.
-const CHAIN_WITHIN: usize = 64;
 /// Longest chain of consecutive stops moved as one.
 const CHAIN: usize = 3;
-/// Neighbours a job tries to change places with.
-const EXCHANGES: usize = 5;
-/// Vehicles whose insertion costs count towards a job's regret.
-const REGRET: usize = 3;
 
 /// Steps under trial, named in a comma-separated `ROUTEFORGE_TRIALS`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in super::super) struct Trials {
-    /// `chain`: chains of up to three stops between routes, and moves of up
-    /// to 64 stops within one.
-    pub chain: bool,
-    /// `pairs`: relocate and exchange the jobs local search leaves out.
-    pub pairs: bool,
-    /// `regret`: recreate by regret, chosen by its yield per second.
-    pub regret: bool,
-    /// `anneal`: calibrated starting temperature, reheat after a stall.
-    pub anneal: bool,
-    /// `routes`: close sparse routes and split long ones.
-    pub routes: bool,
     /// `order`: a replan also pays for changed successors.
     pub order: bool,
     /// `pool`: combine the routes of several workers.
@@ -49,11 +28,6 @@ impl Trials {
         let mut out = Self::default();
         for name in names.split(',').map(str::trim).filter(|x| !x.is_empty()) {
             match name {
-                "chain" => out.chain = true,
-                "pairs" => out.pairs = true,
-                "regret" => out.regret = true,
-                "anneal" => out.anneal = true,
-                "routes" => out.routes = true,
                 "order" => out.order = true,
                 "pool" => out.pool = true,
                 _ => eprintln!("ROUTEFORGE_TRIALS: unknown trial {name:?} ignored"),
@@ -63,148 +37,154 @@ impl Trials {
     }
 }
 
-/// A run of single-stop jobs as the function of its arrival time `t`:
-/// feasible up to `latest`, left at `max(t + duration, ready)`. Two runs join
-/// in constant time. A stop with several windows counts as open from its
-/// first to its last, so a segment never rejects a feasible run; the replay
-/// decides.
-#[derive(Clone, Copy, Debug)]
-struct Segment {
-    first: usize,
-    last: usize,
-    duration: f64,
-    ready: f64,
-    latest: f64,
-    distance: f64,
-}
+/// Most stops `link` puts between two nodes of a route, most unassigned jobs
+/// it chooses them from, and most roads it looks at per call.
+const LINK: usize = 6;
+const LINK_JOBS: usize = 12;
+const LINK_ROADS: usize = 4000;
 
-impl Ctx<'_> {
-    fn segment(&self, job: u32) -> Segment {
-        let a = &self.jobs[job as usize].acts[0];
-        let open = a.windows.first().map_or(0., |w| w.0);
-        Segment {
-            first: a.loc,
-            last: a.loc,
-            duration: a.service,
-            ready: open + a.service,
-            latest: a.windows.last().map_or(f64::NEG_INFINITY, |w| w.1),
-            distance: 0.,
-        }
-    }
-    fn join(&self, a: Segment, b: Segment) -> Option<Segment> {
-        let travel = self.tlb(a.last, b.first);
-        (a.ready + travel <= b.latest + EPS).then(|| Segment {
-            first: a.first,
-            last: b.last,
-            duration: a.duration + travel + b.duration,
-            ready: (a.ready + travel + b.duration).max(b.ready),
-            latest: a.latest.min(b.latest - travel - a.duration),
-            distance: a.distance + self.dist(a.last, b.first) + b.distance,
-        })
-    }
-    /// `stretch` for a segment: the distance from node `from` through it to
-    /// node `to` when both are still reached in time.
-    fn reach(&self, c: &Cache, from: usize, s: Segment, to: usize) -> Option<f64> {
-        let arrival = c.dep[from] + self.tlb(c.loc[from], s.first);
-        let leave = (arrival + s.duration).max(s.ready);
-        (arrival <= s.latest + EPS && leave + self.tlb(s.last, c.loc[to]) <= c.latest[to] + EPS)
-            .then(|| self.dist(c.loc[from], s.first) + s.distance + self.dist(s.last, c.loc[to]))
-    }
-}
+/// The best run of stops `link` found: the jobs it serves as a coverage
+/// count, the new route cost less the old, vehicle and new route.
+type Link = (Cover, f64, usize, Vec<Stop>);
 
-/// Simulated-annealing temperatures over the search budget.
-pub(super) struct Cooling {
-    start: f64,
-    end: f64,
-    adaptive: bool,
-    uphill: Vec<f64>,
-    /// Budget share and schedule level (0 start, 1 end) the cooling last
-    /// restarted from.
-    from: (f64, f64),
-    last_best: f64,
-    reheats: usize,
-}
-
-impl Cooling {
-    const SAMPLES: usize = 101;
-    pub(super) fn new(start: f64, end: f64, adaptive: bool) -> Self {
-        Self {
-            start,
-            end,
-            adaptive,
-            uphill: Vec::new(),
-            from: (0., 0.),
-            last_best: 0.,
-            reheats: 0,
-        }
-    }
-    fn level(&self, progress: f64) -> f64 {
-        let (at, level) = self.from;
-        level + (progress.min(1.) - at) * (1. - level) / (1. - at)
-    }
-    pub(super) fn temperature(&self, progress: f64) -> f64 {
-        self.start * (self.end / self.start).powf(self.level(progress))
-    }
-    /// A step changed the cost by `delta` at equal coverage. The first uphill
-    /// steps set the starting temperature, at which their median is accepted
-    /// one time in four.
-    pub(super) fn observe(&mut self, delta: f64) {
-        if self.adaptive && delta > 1e-7 && self.uphill.len() < Self::SAMPLES {
-            self.uphill.push(delta);
-            if self.uphill.len() == Self::SAMPLES {
-                self.uphill.sort_by(f64::total_cmp);
-                self.start = (self.uphill[Self::SAMPLES / 2] / 4f64.ln()).max(self.end);
-            }
-        }
-    }
-    pub(super) fn improved(&mut self, progress: f64) {
-        self.last_best = progress;
-    }
-    /// After a tenth of the budget without a better plan, up to three times,
-    /// go back up the schedule; the caller continues from its best plan.
-    pub(super) fn reheat(&mut self, progress: f64) -> bool {
-        if !self.adaptive || self.reheats >= 3 || progress >= 0.8 || progress - self.last_best < 0.1
-        {
-            return false;
-        }
-        self.reheats += 1;
-        self.from = (progress, (self.level(progress) - 0.3).max(0.));
-        self.last_best = progress;
-        true
-    }
-}
-
-/// Choice between recreate orders by what each gained per second, kept apart
-/// for coverage and for cost at equal coverage.
-#[derive(Default)]
-pub(super) struct Arms {
-    gain: [[f64; 2]; 2],
-    seconds: [[f64; 2]; 2],
-    pulls: [[usize; 2]; 2],
-}
-
-impl Arms {
-    /// 0: the usual orders, 1: regret. A tenth of the choices explores.
-    pub(super) fn choose(&self, missing: bool, random: u64) -> usize {
-        let m = usize::from(missing);
-        if let Some(arm) = (0..2).find(|&a| self.pulls[m][a] < 20) {
-            return arm;
-        }
-        if random % 10 == 0 {
-            return (random / 10 % 2) as usize;
-        }
-        let rate = |a: usize| self.gain[m][a] / self.seconds[m][a].max(1e-9);
-        usize::from(rate(1) > rate(0))
-    }
-    pub(super) fn record(&mut self, missing: bool, arm: usize, gain: f64, seconds: f64) {
-        let m = usize::from(missing);
-        self.pulls[m][arm] += 1;
-        self.gain[m][arm] = 0.995 * self.gain[m][arm] + gain;
-        self.seconds[m][arm] = 0.995 * self.seconds[m][arm] + seconds;
-    }
+/// Where `link` is in its walk: node `node` of vehicle `v`'s route, then the
+/// stops of `run`, `open` of whose jobs still have a stop to come.
+struct Run {
+    v: usize,
+    node: usize,
+    run: Vec<Stop>,
+    open: usize,
+    roads: usize,
+    best: Option<Link>,
 }
 
 impl Search<'_> {
+    /// Insert several jobs of `bank` together where none fits alone. With
+    /// roads missing from the travel matrix a place may be reached from, or
+    /// left for, only a few others: its job then has no feasible position
+    /// until one of those is on the route as well. Follows existing roads
+    /// from a node of a route through unassigned jobs to the next node.
+    pub(super) fn link(&mut self, bank: &[usize], touched: &mut Touched) {
+        let mut vehicles: Vec<usize> = touched.iter().map(|t| t.0).collect();
+        let (all, from) = (self.plan.routes.len(), self.rand() as usize);
+        vehicles.extend((0..all).map(|v| (from % all + v) % all));
+        loop {
+            let pool: Vec<usize> = bank
+                .iter()
+                .copied()
+                .filter(|&j| {
+                    self.plan.owner[j] == NONE && self.simple[j] && self.partner[j].is_none()
+                })
+                .take(LINK_JOBS)
+                .collect();
+            if pool.len() < 2 {
+                return;
+            }
+            let mut walk = Run {
+                v: 0,
+                node: 0,
+                run: Vec::new(),
+                open: 0,
+                roads: LINK_ROADS,
+                best: None,
+            };
+            for &v in &vehicles {
+                if walk.roads == 0 {
+                    break;
+                }
+                if self.plan.opaque[v] || !self.ctx.vehs[v].screen_exact {
+                    continue;
+                }
+                for node in self.ctx.vehs[v].locked.len()..=self.plan.routes[v].len() {
+                    (walk.v, walk.node) = (v, node);
+                    let cache = &self.plan.caches[v];
+                    let (at, time) = (cache.loc[node], cache.dep[node]);
+                    self.extend_run(&pool, at, time, &mut walk);
+                }
+            }
+            let Some((_, _, v, route)) = walk.best else {
+                return;
+            };
+            self.touch(v, touched);
+            for s in &route {
+                self.plan.owner[s.job as usize] = v as u32;
+            }
+            self.plan.routes[v] = route;
+            let ok = self.refresh(v);
+            debug_assert!(ok);
+        }
+    }
+
+    fn extend_run(&mut self, pool: &[usize], at: usize, time: f64, walk: &mut Run) {
+        let (v, node) = (walk.v, walk.node);
+        for &j in pool {
+            if walk.roads == 0 {
+                return;
+            }
+            walk.roads -= 1;
+            let done = walk.run.iter().filter(|s| s.job as usize == j).count();
+            let (first, second) = &self.ctx.jobs[j].patterns[0];
+            let Some(&act) = first.iter().chain(second).nth(done) else {
+                continue;
+            };
+            let left = first.len() + second.len() - done - 1;
+            let others = walk.open - usize::from(done > 0);
+            if walk.run.len() + 1 + others + left > LINK
+                || done == 0 && !self.uniform && self.ctx.eligible[j].binary_search(&v).is_err()
+            {
+                continue;
+            }
+            let a = &self.ctx.jobs[j].acts[act as usize];
+            let (loc, service) = (a.loc, a.service);
+            let arrival = time + self.ctx.tlb(at, loc);
+            let Some(start) = Ctx::window_start(&a.windows, arrival).filter(|x| x.is_finite())
+            else {
+                continue;
+            };
+            let leave = start + service;
+            let open = std::mem::replace(&mut walk.open, others + usize::from(left > 0));
+            walk.run.push(Stop {
+                job: j as u32,
+                act,
+                place: 0,
+            });
+            let cache = &self.plan.caches[v];
+            let back = leave + self.ctx.tlb(loc, cache.loc[node + 1]);
+            if walk.open == 0 && walk.run.len() > 1 && back <= cache.latest[node + 1] + EPS {
+                self.offer_run(walk);
+            }
+            self.extend_run(pool, loc, leave, walk);
+            walk.run.pop();
+            walk.open = open;
+        }
+    }
+
+    /// Replay the route with `walk`'s run in it and keep the better.
+    fn offer_run(&mut self, walk: &mut Run) {
+        let mut jobs: Vec<usize> = walk.run.iter().map(|s| s.job as usize).collect();
+        jobs.sort_unstable();
+        jobs.dedup();
+        let serves = self.cover(&jobs);
+        if jobs.len() < 2 || walk.best.as_ref().is_some_and(|b| serves < b.0) {
+            return;
+        }
+        let mut route = self.plan.routes[walk.v].clone();
+        route.splice(walk.node..walk.node, walk.run.iter().copied());
+        // A replay costs about as much as this many looks at a road.
+        walk.roads = walk.roads.saturating_sub(40);
+        let Some(cost) = self.ctx.eval(walk.v, &route, &mut self.sc) else {
+            return;
+        };
+        let added = cost - self.plan.costs[walk.v];
+        if walk
+            .best
+            .as_ref()
+            .is_none_or(|b| serves > b.0 || added < b.1)
+        {
+            walk.best = Some((serves, added, walk.v, route));
+        }
+    }
+
     /// Restore every route in `touched` and the owners of its jobs.
     pub(super) fn rollback(&mut self, touched: &Touched) {
         for (v, stops, _) in touched {
@@ -260,29 +240,9 @@ impl Search<'_> {
         true
     }
 
-    fn take(&mut self, j: usize, touched: &mut Touched) {
-        self.touch(self.plan.owner[j] as usize, touched);
-        self.remove(j);
-    }
-
-    fn put(&mut self, j: usize, vehicles: &[usize], touched: &mut Touched) -> bool {
-        let Some((v, _)) = self.best_insertion(j, vehicles, 2) else {
-            return false;
-        };
-        self.touch(v, touched);
-        self.apply_best(j, v);
-        self.plan.owner[j] == v as u32
-    }
-
-    /// Whether `j` may change places as a whole: on a searched route, not
-    /// committed, not half of a synchronized transfer.
-    fn free(&self, j: usize) -> bool {
-        self.movable(j) && self.partner[j].is_none()
-    }
-
-    /// The best improving move of the chain of up to three stops that starts
-    /// at `u`, forwards or reversed, next to one of `u`'s neighbours: on
-    /// another route, or up to `CHAIN_WITHIN` stops away on its own.
+    /// The best improving move of the chain of two or three stops that starts
+    /// at `u`, forwards or reversed, next to one of `u`'s neighbours on any
+    /// route. Distances are compared first; only a cheaper chain is timed.
     pub(super) fn best_chain(&mut self, u: usize) -> Option<(f64, Move)> {
         let a = self.plan.owner[u];
         if a == NONE || self.plan.opaque[a as usize] {
@@ -302,62 +262,34 @@ impl Search<'_> {
         let eligible =
             |j: usize, v: usize| self.uniform || ctx.eligible[j].binary_search(&v).is_ok();
         let mut best: Option<(f64, Move)> = None;
-        let mut keep = |delta: f64, mv: Move| {
-            if delta < -1e-7 && best.is_none_or(|(d, _)| delta < d) {
-                best = Some((delta, mv));
-            }
-        };
-        // Stops between the chain and a target before it, by first node.
-        let mut earlier: Vec<Segment> = Vec::new();
-        if plan.plain_route[a] {
-            let lowest = (va.locked.len() + 1).max(ka.saturating_sub(CHAIN_WITHIN));
-            for k in (lowest..ka).rev() {
-                let s = ctx.segment(route[k - 1].job);
-                let Some(s) = earlier.last().map_or(Some(s), |&rest| ctx.join(s, rest)) else {
-                    break;
-                };
-                earlier.push(s);
-            }
-        }
-        let (mut chain, mut turned): (Option<Segment>, Option<Segment>) = (None, None);
-        let mut load = [0f64; MAXD];
-        for len in 1..=CHAIN {
+        // Jobs in the order they would be visited, and the chain's load.
+        let mut order: Vec<u32> = Vec::new();
+        let mut load = ctx.jobs[u].initial;
+        for len in 2..=CHAIN {
             let end = ka + len - 1;
             if end > na || !self.ls_job[route[end - 1].job as usize] {
                 break;
             }
-            let job = route[end - 1].job;
-            let s = ctx.segment(job);
-            chain = if len == 1 {
-                Some(s)
-            } else {
-                chain.and_then(|c| ctx.join(c, s))
-            };
-            turned = if len == 1 {
-                None
-            } else {
-                turned
-                    .or(Some(ctx.segment(u as u32)))
-                    .and_then(|c| ctx.join(s, c))
-            };
-            for (d, q) in load.iter_mut().enumerate().take(ctx.dims) {
-                *q += ctx.jobs[job as usize].initial[d];
+            let chain = &route[ka - 1..end];
+            for (q, x) in load
+                .iter_mut()
+                .zip(&ctx.jobs[chain[len - 1].job as usize].initial)
+            {
+                *q += x;
             }
-            let mut later: Vec<Segment> = Vec::new();
-            if plan.plain_route[a] {
-                for k in end + 1..=na.min(end + CHAIN_WITHIN) {
-                    let s = ctx.segment(route[k - 1].job);
-                    let Some(s) = later.last().map_or(Some(s), |&rest| ctx.join(rest, s)) else {
-                        break;
-                    };
-                    later.push(s);
-                }
-            }
+            let (first, last) = (ca.loc[ka], ca.loc[end]);
+            let length = ca.cum_d[end] - ca.cum_d[ka];
+            let turned: f64 = (ka..end).map(|k| ctx.dist(ca.loc[k + 1], ca.loc[k])).sum();
             // Node `ka - 1` connects to node `end + 1` without the chain.
-            let closes = ca.dep[ka - 1] + ctx.tlb(ca.loc[ka - 1], ca.loc[end + 1])
-                <= ca.latest[end + 1] + EPS;
             let out =
                 ctx.dist(ca.loc[ka - 1], ca.loc[end + 1]) - (ca.cum_d[end + 1] - ca.cum_d[ka - 1]);
+            let closes = ca.dep[ka - 1] + ctx.tlb(ca.loc[ka - 1], ca.loc[end + 1])
+                <= ca.latest[end + 1] + EPS;
+            let closed = if na == len && va.locked.is_empty() {
+                va.rates.per_vehicle
+            } else {
+                0.
+            };
             for &w in near {
                 let w = w as usize;
                 let b = plan.owner[w];
@@ -365,12 +297,61 @@ impl Search<'_> {
                     continue;
                 }
                 let b = b as usize;
+                let (vb, cb) = (&ctx.vehs[b], &plan.caches[b]);
                 let kw = plan.pos[w] as usize + 1;
-                for after in [false, true] {
+                if b == a && (!plan.plain_route[a] || (ka..=end).contains(&kw)) || b != a && !closes
+                {
+                    continue;
+                }
+                for (after, reversed) in
+                    [(false, false), (false, true), (true, false), (true, true)]
+                {
                     // The chain goes between nodes `k` and `k + 1`.
                     let k = if after { kw } else { kw - 1 };
-                    for (reversed, s) in [(false, chain), (true, turned)] {
-                        let Some(s) = s else { continue };
+                    if k < vb.locked.len() || b == a && (ka - 1..=end).contains(&k) {
+                        continue;
+                    }
+                    let (from, to, inner) = if reversed {
+                        (last, first, turned)
+                    } else {
+                        (first, last, length)
+                    };
+                    let add = ctx.dist(cb.loc[k], from) + inner + ctx.dist(to, cb.loc[k + 1])
+                        - cb.edge_d[k];
+                    let delta =
+                        out * va.rates.per_distance_m + add * vb.rates.per_distance_m - closed;
+                    // Also false for a missing road, whose cost may be no number.
+                    let improves = delta < best.map_or(-1e-7, |(d, _)| d);
+                    if !improves {
+                        continue;
+                    }
+                    order.clear();
+                    let jobs = chain.iter().map(|s| s.job);
+                    if reversed {
+                        order.extend(jobs.rev());
+                    } else {
+                        order.extend(jobs);
+                    }
+                    let fits = if b == a {
+                        // Re-time the route from the first changed node on.
+                        let (from, to) = if k < ka {
+                            order.extend(route[k..ka - 1].iter().map(|s| s.job));
+                            (k, end + 1)
+                        } else {
+                            order.splice(0..0, route[end..k].iter().map(|s| s.job));
+                            (ka - 1, k + 1)
+                        };
+                        ca.dist + out + add <= va.max_dist + EPS
+                            && ctx.stretch(ca, from, &order, to).is_some()
+                    } else {
+                        ca.dist + out <= va.max_dist + EPS
+                            && cb.dist + add <= vb.max_dist + EPS
+                            && plan.routes[b].len() + len <= vb.max_stops
+                            && (0..ctx.dims).all(|d| cb.peak[k][d] + load[d] <= vb.cap[d] + EPS)
+                            && chain.iter().all(|s| eligible(s.job as usize, b))
+                            && ctx.stretch(cb, k, &order, k + 1).is_some()
+                    };
+                    if fits {
                         let mv = Move::Chain {
                             u,
                             w,
@@ -378,59 +359,7 @@ impl Search<'_> {
                             after,
                             reversed,
                         };
-                        if b == a {
-                            if !plan.plain_route[a] || k < va.locked.len() {
-                                continue;
-                            }
-                            let (from, to, whole) = if k + 1 < ka {
-                                let Some(&rest) = earlier.get(ka - 1 - (k + 1)) else {
-                                    continue;
-                                };
-                                (k, end + 1, ctx.join(s, rest))
-                            } else if k > end {
-                                let Some(&rest) = later.get(k - end - 1) else {
-                                    continue;
-                                };
-                                (ka - 1, k + 1, ctx.join(rest, s))
-                            } else {
-                                continue;
-                            };
-                            let Some(d) = whole.and_then(|x| ctx.reach(ca, from, x, to)) else {
-                                continue;
-                            };
-                            let delta = d - (ca.cum_d[to] - ca.cum_d[from]);
-                            if ca.dist + delta <= va.max_dist + EPS {
-                                keep(delta * va.rates.per_distance_m, mv);
-                            }
-                            continue;
-                        }
-                        let (vb, cb) = (&ctx.vehs[b], &plan.caches[b]);
-                        if !closes
-                            || k < vb.locked.len()
-                            || plan.routes[b].len() + len > vb.max_stops
-                            || (0..ctx.dims).any(|d| cb.peak[k][d] + load[d] > vb.cap[d] + EPS)
-                            || !route[ka - 1..end]
-                                .iter()
-                                .all(|s| eligible(s.job as usize, b))
-                        {
-                            continue;
-                        }
-                        let Some(d) = ctx.reach(cb, k, s, k + 1) else {
-                            continue;
-                        };
-                        let add = d - cb.edge_d[k];
-                        if ca.dist + out > va.max_dist + EPS || cb.dist + add > vb.max_dist + EPS {
-                            continue;
-                        }
-                        let closed = if na == len && va.locked.is_empty() {
-                            va.rates.per_vehicle
-                        } else {
-                            0.
-                        };
-                        keep(
-                            out * va.rates.per_distance_m + add * vb.rates.per_distance_m - closed,
-                            mv,
-                        );
+                        best = Some((delta, mv));
                     }
                 }
             }
@@ -473,322 +402,6 @@ impl Search<'_> {
             self.ls_reverts += 1;
         }
         kept
-    }
-
-    /// Relocate each job of `seeds` that local search does not move, with all
-    /// its activities, to its best replayed place; failing that, let it change
-    /// places with a near job of another route.
-    pub(super) fn polish_whole(
-        &mut self,
-        seeds: &[usize],
-        touched: &mut Touched,
-        deadline: Instant,
-    ) -> bool {
-        let mut moved = false;
-        for &u in seeds {
-            if Instant::now() >= deadline {
-                break;
-            }
-            if !self.free(u) || (self.ls && self.ls_job[u]) {
-                continue;
-            }
-            let vehicles = self.ctx.eligible[u].clone();
-            if self.attempt(touched, |s, mine| {
-                s.take(u, mine);
-                s.put(u, &vehicles, mine)
-            }) {
-                moved = true;
-                continue;
-            }
-            if self.near[u].is_none() {
-                self.near[u] = Some(self.proximity_list(u));
-            }
-            let near: Vec<usize> = self.near[u]
-                .as_deref()
-                .unwrap_or(&[])
-                .iter()
-                .map(|&w| w as usize)
-                .filter(|&w| {
-                    self.free(w)
-                        && self.plan.owner[w] != self.plan.owner[u]
-                        && self.ctx.eligible[u].contains(&(self.plan.owner[w] as usize))
-                        && self.ctx.eligible[w].contains(&(self.plan.owner[u] as usize))
-                })
-                .take(EXCHANGES)
-                .collect();
-            for w in near {
-                if Instant::now() >= deadline {
-                    break;
-                }
-                let (a, b) = (self.plan.owner[u] as usize, self.plan.owner[w] as usize);
-                if self.attempt(touched, |s, mine| {
-                    s.take(u, mine);
-                    // Replaying a shortened road route can release more jobs.
-                    if s.plan.owner[w] == NONE {
-                        return false;
-                    }
-                    s.take(w, mine);
-                    s.put(u, &[b], mine) && s.put(w, &[a], mine)
-                }) {
-                    moved = true;
-                    break;
-                }
-            }
-        }
-        moved
-    }
-
-    /// `polish_whole` over every assigned job until nothing moves.
-    pub(super) fn polish_whole_all(&mut self, deadline: Instant) {
-        for _ in 0..4 {
-            let mut seeds: Vec<usize> = (0..self.ctx.jobs.len()).collect();
-            self.shuffle(&mut seeds);
-            if !self.polish_whole(&seeds, &mut Touched::new(), deadline) {
-                return;
-            }
-        }
-    }
-
-    /// Insert `bank` by regret. Protected jobs go first, then jobs with the
-    /// fewest vehicles (counted up to `REGRET`), then the one that loses most
-    /// if its best vehicle is taken. Costs are screened, kept per vehicle and
-    /// renewed only for the vehicle just filled; the chosen insertion is
-    /// replayed as usual. A job without a screened place is tried last,
-    /// since the full insertion looks wider than the screen.
-    pub(super) fn recreate_by_regret(
-        &mut self,
-        bank: &[usize],
-        without: Option<usize>,
-        touched: &mut Touched,
-    ) {
-        struct Waiting {
-            job: usize,
-            vehicles: Vec<usize>,
-            costs: Vec<(f64, usize)>,
-        }
-        let mut waiting: Vec<Waiting> = Vec::with_capacity(bank.len());
-        for &job in bank {
-            if self.plan.owner[job] != NONE {
-                continue;
-            }
-            let vehicles: Vec<usize> = self.ctx.eligible[job]
-                .iter()
-                .copied()
-                .filter(|&v| Some(v) != without)
-                .collect();
-            let mut costs = Vec::new();
-            for v in self.nearby(job, &vehicles) {
-                if let Some(d) = self.screened_cost(job, v) {
-                    costs.push((d, v));
-                }
-            }
-            costs.sort_by(|a, b| a.0.total_cmp(&b.0));
-            waiting.push(Waiting {
-                job,
-                vehicles,
-                costs,
-            });
-        }
-        while !waiting.is_empty() {
-            let rank = |w: &Waiting| {
-                let options = match w.costs.len() {
-                    0 => usize::MAX,
-                    n => n.min(REGRET),
-                };
-                let regret: f64 = w
-                    .costs
-                    .iter()
-                    .take(REGRET)
-                    .map(|c| c.0 - w.costs[0].0)
-                    .sum();
-                (
-                    options == usize::MAX,
-                    !self.required[w.job],
-                    options,
-                    regret,
-                )
-            };
-            let pick = (0..waiting.len())
-                .min_by(|&x, &y| {
-                    let (a, b) = (rank(&waiting[x]), rank(&waiting[y]));
-                    (a.0, a.1, a.2)
-                        .cmp(&(b.0, b.1, b.2))
-                        .then(b.3.total_cmp(&a.3))
-                        .then(waiting[x].job.cmp(&waiting[y].job))
-                })
-                .expect("some job waits");
-            let next = waiting.swap_remove(pick);
-            if !self.put(next.job, &next.vehicles, touched) {
-                continue;
-            }
-            let v = self.plan.owner[next.job] as usize;
-            for w in waiting.iter_mut() {
-                let known = w.costs.len();
-                w.costs.retain(|c| c.1 != v);
-                if w.costs.len() == known {
-                    continue;
-                }
-                if let Some(d) = self.screened_cost(w.job, v) {
-                    let at = w.costs.partition_point(|c| c.0 < d);
-                    w.costs.insert(at, (d, v));
-                }
-            }
-        }
-    }
-
-    /// The cheapest screened insertion of `j` on vehicle `v`.
-    fn screened_cost(&mut self, j: usize, v: usize) -> Option<f64> {
-        if self.plan.opaque[v] || self.partner[j].is_some_and(|q| self.plan.owner[q] == v as u32) {
-            return None;
-        }
-        let mut cands = std::mem::take(&mut self.cands);
-        cands.clear();
-        let (cache, route) = (&self.plan.caches[v], &self.plan.routes[v]);
-        self.ctx.candidates(v, cache, route, j, None, &mut cands);
-        let best = cands.iter().map(|c| c.delta).min_by(f64::total_cmp);
-        self.cands = cands;
-        let home = self.ctx.home.get(j).copied().unwrap_or(NONE);
-        let moved = home != NONE && home != v as u32;
-        best.map(|d| d + if moved { self.ctx.stay } else { 0. })
-    }
-
-    /// One attempt to change the number of used vehicles: empty a sparse
-    /// route into the others, or move the end of a route to an unused
-    /// vehicle. Either is kept only if the plan gets cheaper.
-    pub(super) fn change_fleet(&mut self, touched: &mut Touched) -> bool {
-        let used: Vec<usize> = (0..self.plan.routes.len())
-            .filter(|&v| {
-                !self.plan.opaque[v]
-                    && !self.plan.routes[v].is_empty()
-                    && self.ctx.vehs[v].locked.is_empty()
-                    && self.plan.routes[v]
-                        .iter()
-                        .all(|s| self.free(s.job as usize))
-            })
-            .collect();
-        if used.is_empty() {
-            return false;
-        }
-        let mut sample = [0usize; 3];
-        for x in &mut sample {
-            *x = used[self.rand() as usize % used.len()];
-        }
-        if self.rand() % 2 == 0 {
-            let v = *sample
-                .iter()
-                .min_by_key(|&&v| self.plan.routes[v].len())
-                .expect("three vehicles");
-            self.close_route(v, touched)
-        } else {
-            let v = *sample
-                .iter()
-                .max_by_key(|&&v| self.plan.routes[v].len())
-                .expect("three vehicles");
-            self.split_route(v, touched)
-        }
-    }
-
-    fn jobs_of(stops: &[Stop]) -> Vec<usize> {
-        let mut jobs: Vec<usize> = stops.iter().map(|s| s.job as usize).collect();
-        jobs.sort_unstable();
-        jobs.dedup();
-        jobs
-    }
-
-    fn close_route(&mut self, v: usize, touched: &mut Touched) -> bool {
-        let jobs = Self::jobs_of(&self.plan.routes[v]);
-        self.attempt(touched, |s, mine| {
-            s.touch(v, mine);
-            s.remove_all(&jobs);
-            s.recreate_by_regret(&jobs, Some(v), mine);
-            if jobs.iter().any(|&j| s.plan.owner[j] == NONE) {
-                return false;
-            }
-            if s.ls {
-                s.polish(&jobs, mine);
-            }
-            true
-        })
-    }
-
-    /// Move the stops of `v` after one of its longest inner edges, where no
-    /// job is on board between its activities, to an unused vehicle, then
-    /// draw near jobs onto the new route.
-    fn split_route(&mut self, v: usize, touched: &mut Touched) -> bool {
-        let route = &self.plan.routes[v];
-        let mut open = 0usize;
-        let mut cuts: Vec<(f64, usize)> = Vec::new();
-        for (i, s) in route.iter().enumerate() {
-            let first = route.iter().position(|x| x.job == s.job) == Some(i);
-            let last = route.iter().rposition(|x| x.job == s.job) == Some(i);
-            open += usize::from(first);
-            open -= usize::from(last);
-            if open == 0 && i + 1 < route.len() {
-                cuts.push((self.plan.caches[v].edge_d[i + 1], i + 1));
-            }
-        }
-        if cuts.is_empty() {
-            return false;
-        }
-        cuts.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let pick = self.rand() as usize % cuts.len().min(3);
-        let cut = cuts[pick].1;
-        let tail = self.plan.routes[v][cut..].to_vec();
-        let jobs = Self::jobs_of(&tail);
-        let unused: Vec<usize> = self.ctx.eligible[jobs[0]]
-            .iter()
-            .copied()
-            .filter(|&e| {
-                self.plan.routes[e].is_empty()
-                    && !self.plan.opaque[e]
-                    && self.ctx.vehs[e].locked.is_empty()
-                    && jobs.iter().all(|&j| self.ctx.eligible[j].contains(&e))
-                    && tail.iter().all(|s| {
-                        self.ctx.jobs[s.job as usize].acts[s.act as usize]
-                            .alts
-                            .get(s.place as usize)
-                            .is_none_or(|x| x.allows(e))
-                    })
-            })
-            .collect();
-        if unused.is_empty() {
-            return false;
-        }
-        let e = unused[self.rand() as usize % unused.len()];
-        self.attempt(touched, |s, mine| {
-            s.touch(v, mine);
-            s.touch(e, mine);
-            s.plan.routes[v].truncate(cut);
-            s.plan.routes[e] = tail;
-            for &j in &jobs {
-                s.plan.owner[j] = e as u32;
-            }
-            if !s.refresh(v) || !s.refresh(e) {
-                return false;
-            }
-            let mut pulled: Vec<usize> = Vec::new();
-            for &j in jobs.iter().take(4) {
-                if s.near[j].is_none() {
-                    s.near[j] = Some(s.proximity_list(j));
-                }
-                let list = s.near[j].as_deref().unwrap_or(&[]);
-                pulled.extend(list.iter().take(EXCHANGES).map(|&x| x as usize));
-            }
-            pulled.sort_unstable();
-            pulled.dedup();
-            for j in pulled {
-                if s.free(j) && s.plan.owner[j] != e as u32 && s.ctx.eligible[j].contains(&e) {
-                    s.attempt(mine, |s, inner| {
-                        s.take(j, inner);
-                        s.put(j, &[e], inner)
-                    });
-                }
-            }
-            if s.ls {
-                s.polish(&jobs, mine);
-            }
-            true
-        })
     }
 }
 
@@ -931,62 +544,15 @@ mod tests {
     #[test]
     fn trial_names_are_read_separately() {
         assert_eq!(Trials::parse(""), Trials::default());
-        let some = Trials::parse("chain, pool,nonsense");
-        assert!(some.chain && some.pool);
-        assert!(!some.pairs && !some.regret && !some.anneal && !some.routes && !some.order);
-    }
-
-    /// Joined segments give the time and distance of visiting the stops one
-    /// by one, and never reject a feasible run over several windows.
-    #[test]
-    fn segments_agree_with_visiting_each_stop() {
-        for split in [false, true] {
-            let p = deliveries(40, 4, 0., split, 5);
-            let eligible = crate::solver::vehicle_eligibility(&p);
-            let mut search = loaded(&p, &eligible, &[]);
-            search.construct(far());
-            let mut feasible = 0;
-            for round in 0..8000 {
-                let v = search.rand() as usize % 4;
-                let n = search.plan.routes[v].len();
-                let from = search.rand() as usize % (n + 1);
-                let to = from + 1 + search.rand() as usize % (n + 1 - from);
-                let jobs: Vec<u32> = (0..1 + round % 5)
-                    .map(|_| (search.rand() % 40) as u32)
-                    .collect();
-                let at = search.rand() as usize % jobs.len();
-                let fold = |jobs: &[u32]| {
-                    let mut parts = jobs.iter().map(|&j| search.ctx.segment(j));
-                    let first = parts.next()?;
-                    parts.try_fold(first, |a, b| search.ctx.join(a, b))
-                };
-                // Join the two halves of an arbitrary cut as well.
-                let whole = if at == 0 {
-                    fold(&jobs)
-                } else {
-                    fold(&jobs[..at])
-                        .zip(fold(&jobs[at..]))
-                        .and_then(|(a, b)| search.ctx.join(a, b))
-                };
-                let cache = &search.plan.caches[v];
-                let quick = whole.and_then(|s| search.ctx.reach(cache, from, s, to));
-                let exact = search.ctx.stretch(cache, from, &jobs, to);
-                if let Some(d) = exact {
-                    feasible += 1;
-                    assert!((quick.unwrap() - d).abs() < 1e-6);
-                } else if !split {
-                    assert!(quick.is_none(), "{jobs:?}");
-                }
-            }
-            assert!(feasible > 100, "{feasible}");
-        }
+        let some = Trials::parse(" pool,nonsense");
+        assert!(some.pool && !some.order);
     }
 
     /// On single windows every screened chain replays to its screened cost.
     #[test]
     fn screened_chain_moves_replay_at_their_cost() {
         let mut applied = [0usize; 2];
-        for seed in 1..30 {
+        for seed in 1..50 {
             let p = deliveries(36, 5, 20., false, seed);
             let eligible = crate::solver::vehicle_eligibility(&p);
             let mut search = loaded(&p, &eligible, &[]);
@@ -1037,46 +603,6 @@ mod tests {
         assert_costs(&mut search);
     }
 
-    #[test]
-    fn whole_jobs_relocate_with_both_activities() {
-        let p = planar_fleet(48, 12, false, 0);
-        let eligible = crate::solver::vehicle_eligibility(&p);
-        let mut search = loaded(&p, &eligible, &[]);
-        assert!(!search.ls);
-        search.construct(far());
-        assert!(search.unassigned().is_empty());
-        let before = search.total_cost();
-        search.polish_whole_all(far());
-        assert!(search.total_cost() < before);
-        assert!(search.unassigned().is_empty());
-        assert_costs(&mut search);
-    }
-
-    /// Both routes are at their stop limit: no pair can relocate, two can
-    /// change places.
-    #[test]
-    fn full_vehicles_exchange_pairs() {
-        let at = [
-            [0., 0.],
-            [100., 0.],
-            [110., 0.],
-            [-100., 0.],
-            [-110., 0.],
-            [120., 0.],
-            [130., 0.],
-            [-120., 0.],
-            [-130., 0.],
-        ];
-        let p = plane(&at, &[0, 0], 1., true);
-        let eligible = crate::solver::vehicle_eligibility(&p);
-        // Jobs 0 and 2 lie east, 1 and 3 west; each route has one of both.
-        let mut search = loaded(&p, &eligible, &[vec![0, 3], vec![1, 2]]);
-        assert!(search.polish_whole(&[0], &mut Touched::new(), far()));
-        assert_eq!(search.plan.owner[0], search.plan.owner[2]);
-        assert_eq!(search.plan.owner[1], search.plan.owner[3]);
-        assert_costs(&mut search);
-    }
-
     /// A refused step restores routes, owners, positions and costs exactly.
     #[test]
     fn a_refused_step_leaves_the_plan_unchanged() {
@@ -1101,156 +627,71 @@ mod tests {
         let before = image(&search);
         let mut touched = Touched::new();
         assert!(!search.attempt(&mut touched, |s, mine| {
-            for j in 0..10 {
-                s.take(j, mine);
+            // Empty one route and drop a job of another: cheaper, but not
+            // every job is served any more.
+            let used: Vec<usize> = (0..12).filter(|&v| s.plan.routes[v].len() > 4).collect();
+            for &v in &used[..2] {
+                s.touch(v, mine);
             }
-            s.recreate_by_regret(&[0, 1, 2], None, mine);
-            true
+            s.plan.routes[used[0]].clear();
+            for job in mine[0].1.iter().map(|x| x.job as usize) {
+                s.plan.owner[job] = NONE;
+            }
+            let gone = s.plan.routes[used[1]][0].job;
+            s.plan.routes[used[1]].retain(|x| x.job != gone);
+            s.plan.owner[gone as usize] = NONE;
+            s.refresh(used[0]) && s.refresh(used[1])
         }));
         assert!(touched.is_empty());
         assert!(image(&search) == before);
     }
 
-    /// Either job fills a vehicle. Job 0 may ride both and is cheapest on
-    /// the first, which is the only vehicle of job 1.
+    /// Two visits that can only be reached through each other: alone neither
+    /// has a position. Linked work is inserted once, whole jobs only, and
+    /// never on a vehicle that may not carry one of them.
     #[test]
-    fn regret_leaves_the_only_vehicle_of_a_job_free() {
-        let mut p = plane(
-            &[[0., 0.], [500., 0.], [10., 0.], [20., 0.]],
-            &[0, 1],
-            9.,
-            false,
-        );
-        for v in &mut p.vehicles {
-            v.max_stops = Some(1);
+    fn jobs_behind_missing_roads_are_inserted_together() {
+        let at = [[0., 0.], [100., 0.], [200., 0.], [300., 0.]];
+        let mut p = plane(&at, &[0, 0], 9., false);
+        let mut roads = vec![vec![None; 4]; 4];
+        for (a, row) in roads.iter_mut().enumerate() {
+            row[a] = Some(0.);
         }
-        p.jobs[1].allowed_vehicle_ids = serde_json::from_value(json!(["v0"])).unwrap();
+        // Depot 0 to 1 to 2 to 3 and back to the depot, one way.
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
+            roads[a][b] = Some(100.);
+        }
+        p.travel = TravelData::Matrix {
+            distances_m: roads.clone(),
+            durations_s: roads,
+        };
         p.validate().unwrap();
-        let eligible = crate::solver::vehicle_eligibility(&p);
-        let mut search = loaded(&p, &eligible, &[]);
-        search.recreate_by_regret(&[0, 1], None, &mut Touched::new());
-        assert_eq!(search.plan.owner, vec![1, 0]);
-        assert_costs(&mut search);
-    }
-
-    #[test]
-    fn a_sparse_route_closes_when_its_vehicle_is_dear() {
-        let p = deliveries(8, 4, 5000., false, 2);
-        let eligible = crate::solver::vehicle_eligibility(&p);
-        let open = |j: &usize| p.jobs[*j].activities[0].places[0].windows[0].start_s;
-        let mut routes = vec![vec![0, 1], vec![2, 3], vec![4, 5], vec![6, 7]];
-        for r in &mut routes {
-            r.sort_by(|a, b| open(a).total_cmp(&open(b)));
-        }
-        let mut search = loaded(&p, &eligible, &routes);
-        assert!(search.close_route(0, &mut Touched::new()));
-        assert!(search.plan.routes[0].is_empty());
-        assert_costs(&mut search);
-    }
-
-    #[test]
-    fn a_route_splits_only_where_that_is_cheaper() {
-        let at = [
-            [0., 0.],
-            [5000., 0.],
-            [10., 0.],
-            [20., 0.],
-            [4980., 0.],
-            [4990., 0.],
-        ];
-        // The second vehicle starts near the end of the route.
-        let p = plane(&at, &[0, 1], 9., false);
-        let eligible = crate::solver::vehicle_eligibility(&p);
-        let mut search = loaded(&p, &eligible, &[vec![0, 1, 2, 3]]);
-        assert!((0..20).any(|_| search.split_route(0, &mut Touched::new())));
-        assert_eq!(search.plan.owner, vec![0, 0, 1, 1]);
-        assert_costs(&mut search);
-
-        // From the same start a second tour is never shorter.
-        let mut p = p.clone();
-        (p.vehicles[1].start, p.vehicles[1].end) = (0, p.vehicles[0].end);
-        let eligible = crate::solver::vehicle_eligibility(&p);
-        let mut search = loaded(&p, &eligible, &[vec![0, 1, 2, 3]]);
-        let before = search.total_cost();
-        assert!((0..20).all(|_| !search.split_route(0, &mut Touched::new())));
-        assert_eq!(search.total_cost(), before);
-        assert_costs(&mut search);
-    }
-
-    /// Each trial, and all together, keep every annealing invariant on single
-    /// deliveries and on grouped pickup-and-delivery jobs with ride limits.
-    #[test]
-    fn searches_under_trial_stay_consistent_and_verified() {
-        let single = deliveries(60, 12, 100., true, 9);
-        let paired = planar_fleet(60, 16, false, 300);
-        for p in [&single, &paired] {
+        let run = |p: &Problem| {
             let eligible = crate::solver::vehicle_eligibility(p);
-            for names in [
-                "",
-                "chain",
-                "pairs",
-                "regret",
-                "anneal",
-                "routes",
-                "chain,pairs,regret,anneal,routes",
-            ] {
-                let mut search = loaded(p, &eligible, &[]);
-                search.trials = Trials::parse(names);
-                search.construct(far());
-                let before = search.key();
-                // A short budget, so that the cooling schedule moves.
-                search.lns(Instant::now() + Duration::from_millis(1000));
-                assert!(!better(&before, &search.key()), "{names}");
-                assert_costs(&mut search);
-            }
-        }
-    }
-
-    #[test]
-    fn cooling_calibrates_reheats_and_still_ends_cold() {
-        let plain = Cooling::new(100., 1., false);
-        assert_eq!(plain.temperature(0.), 100.);
-        assert!((plain.temperature(0.5) - 10.).abs() < 1e-9);
-        assert!((plain.temperature(1.5) - 1.).abs() < 1e-9);
-
-        let mut cooling = Cooling::new(100., 1., true);
-        for n in 0..101 {
-            cooling.observe(-5.);
-            cooling.observe(f64::from(n % 3 + 9));
-        }
-        // The median step of 10 is accepted one time in four.
-        assert!(((-10. / cooling.temperature(0.)).exp() - 0.25).abs() < 1e-9);
-        assert!(!cooling.reheat(0.05));
-        let cold = cooling.temperature(0.5);
-        assert!(cooling.reheat(0.5));
-        assert!(cooling.temperature(0.5) > cold);
-        assert!(!cooling.reheat(0.55));
-        assert!(!cooling.reheat(0.9));
-        assert!((cooling.temperature(1.) - 1.).abs() < 1e-9);
-        assert!(!Cooling::new(100., 1., false).reheat(0.5));
-    }
-
-    #[test]
-    fn recreate_choice_follows_gain_per_second_per_objective() {
-        let mut arms = Arms::default();
-        for missing in [false, true] {
-            for n in 0..40 {
-                let arm = arms.choose(missing, 1);
-                assert_eq!(arm, usize::from(n >= 20));
-                // Regret gains more per step but costs ten times the time,
-                // except when it recovers missing work.
-                let (gain, seconds) = match (arm, missing) {
-                    (0, _) => (1., 0.001),
-                    (_, false) => (2., 0.01),
-                    (_, true) => (20., 0.01),
-                };
-                arms.record(missing, arm, gain, seconds);
-            }
-        }
-        assert_eq!(arms.choose(false, 1), 0);
-        assert_eq!(arms.choose(true, 1), 1);
-        // Exploration reaches both.
-        assert_eq!((arms.choose(false, 10), arms.choose(false, 20)), (1, 0));
+            let mut search = loaded(p, &eligible, &[]);
+            search.construct(far());
+            assert!(search.plan.owner.iter().all(|o| *o == NONE));
+            let mut touched = Touched::new();
+            search.link(&[2, 0, 1], &mut touched);
+            assert_costs(&mut search);
+            let order: Vec<Vec<u32>> = search
+                .plan
+                .routes
+                .iter()
+                .map(|r| r.iter().map(|s| s.job).collect())
+                .collect();
+            search.rollback(&touched);
+            assert!(search.plan.owner.iter().all(|o| *o == NONE));
+            assert_costs(&mut search);
+            order
+        };
+        let mut order = run(&p);
+        order.sort();
+        assert_eq!(order, vec![vec![], vec![0, 1, 2]]);
+        p.jobs[1].allowed_vehicle_ids = Some(vec!["v1".into()]);
+        assert_eq!(run(&p), vec![vec![], vec![0, 1, 2]]);
+        p.vehicles[1].max_stops = Some(2);
+        assert_eq!(run(&p), vec![Vec::<u32>::new(), vec![]]);
     }
 
     #[test]

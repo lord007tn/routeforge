@@ -16,8 +16,8 @@ use std::{sync::Arc, time::Instant};
 
 #[path = "kernel_moves.rs"]
 mod moves;
+use moves::Touched;
 pub(super) use moves::Trials;
-use moves::{Arms, Cooling, Touched};
 
 const MAXD: usize = 4;
 const NONE: u32 = u32::MAX;
@@ -350,6 +350,12 @@ struct Ctx<'a> {
     stay: f64,
     away: Vec<f64>,
     order: Option<Order>,
+    /// Metres that one second between release times weighs in `relatedness`:
+    /// what the fleet drives in a third of it, so that the ranking does not
+    /// depend on the unit of time or on how fast the fleet is.
+    gap_m_per_s: f64,
+    /// The travel matrix has no road between some places (`Search::link`).
+    roads_missing: bool,
     /// `candidates` tries every combination of permitted places (up to
     /// `PLACE_COMBOS`) instead of the cheapest place per activity.
     wide: bool,
@@ -955,6 +961,9 @@ impl<'a> Ctx<'a> {
             stay: 0.,
             away: Vec::new(),
             order: None,
+            gap_m_per_s: mean_speed(p) / 3.,
+            roads_missing: matches!(&p.travel, TravelData::Matrix { distances_m, .. }
+                if distances_m.iter().flatten().any(Option::is_none)),
             wide: false,
         }
     }
@@ -978,6 +987,12 @@ impl<'a> Ctx<'a> {
             .map(|s| self.away[s.job as usize])
             .sum();
         moved + order
+    }
+
+    /// Distance between two places in the shorter direction: a stop can go
+    /// before or after its neighbour, and one direction may have no road.
+    fn between(&self, a: usize, b: usize) -> f64 {
+        self.dist(a, b).min(self.dist_to(b, a))
     }
 
     /// Lower-bound travel time used only for discarding positions.
@@ -2657,7 +2672,8 @@ impl<'a> Ctx<'a> {
         let veh = &self.vehs[v];
         let n = c.loc.len();
         let t0 = c.dep[0];
-        c.latest = vec![f64::INFINITY; n];
+        c.latest.clear();
+        c.latest.resize(n, f64::INFINITY);
         c.latest[n - 1] = vehicle.shift.end_s.min(t0 + veh.max_dur);
         for k in (1..n - 1).rev() {
             let (_, service, windows) = self.site(seq[k - 1]);
@@ -2671,7 +2687,8 @@ impl<'a> Ctx<'a> {
             }
             c.latest[k] = best;
         }
-        c.wait_after = vec![0.; n];
+        c.wait_after.clear();
+        c.wait_after.resize(n, 0.);
         let mut acc = 0.;
         for k in (1..n).rev() {
             acc += (c.st[k] - c.arr[k]).max(0.);
@@ -2701,42 +2718,28 @@ impl<'a> Ctx<'a> {
             .then(|| self.dist(c.loc[k - 1], c.loc[k + 1]) - c.edge_d[k - 1] - c.edge_d[k])
     }
 
-    /// Distance change of serving local-search job `u` between nodes `k` and
-    /// `k + 1` of vehicle `v`'s route cache `c`, instead of the stop at node
-    /// `k + 1` when `replace` is set. `u`'s load rides from the start to its
-    /// stop, as `candidates` checks it; times use the cache's latest starts.
-    fn place_job(
-        &self,
-        v: usize,
-        c: &Cache,
-        k: usize,
-        u: usize,
-        replace: Option<usize>,
-    ) -> Option<f64> {
+    /// Distance change of serving single-stop job `u` between nodes `k` and
+    /// `next` of route cache `c`, one or two nodes apart.
+    fn place_detour(&self, c: &Cache, k: usize, u: usize, next: usize) -> f64 {
+        let at = self.jobs[u].acts[0].loc;
+        self.dist(c.loc[k], at) + self.dist(at, c.loc[next]) - (c.cum_d[next] - c.cum_d[k])
+    }
+
+    /// Whether `place_detour` is feasible for local-search job `u` on vehicle
+    /// `v`, instead of job `replace` at node `k + 1` when that is set. `u`'s
+    /// load rides from the start to its stop, as `candidates` checks it;
+    /// times use the cache's latest starts.
+    fn place_fits(&self, v: usize, c: &Cache, k: usize, u: usize, replace: Option<usize>) -> bool {
         let veh = &self.vehs[v];
         let job = &self.jobs[u];
         let a = &job.acts[0];
-        let (next, old) = match replace {
-            Some(r) => (k + 2, Some(&self.jobs[r])),
-            None => (k + 1, None),
-        };
-        for d in 0..self.dims {
+        let next = k + 1 + usize::from(replace.is_some());
+        let old = replace.map(|r| &self.jobs[r]);
+        (0..self.dims).all(|d| {
             let freed = old.map_or(0., |o| o.initial[d]);
-            if c.peak[k][d] + job.initial[d] - freed > veh.cap[d] + EPS {
-                return None;
-            }
-        }
-        let arr = c.dep[k] + self.tlb(c.loc[k], a.loc);
-        let st = Self::window_start(&a.windows, arr)?;
-        let arr_next = st + a.service + self.tlb(a.loc, c.loc[next]);
-        if arr_next > c.latest[next] + EPS {
-            return None;
-        }
-        let removed = match replace {
-            Some(_) => c.edge_d[k] + c.edge_d[k + 1],
-            None => c.edge_d[k],
-        };
-        Some(self.dist(c.loc[k], a.loc) + self.dist(a.loc, c.loc[next]) - removed)
+            c.peak[k][d] + job.initial[d] - freed <= veh.cap[d] + EPS
+        }) && Self::window_start(&a.windows, c.dep[k] + self.tlb(c.loc[k], a.loc))
+            .is_some_and(|st| st + a.service + self.tlb(a.loc, c.loc[next]) <= c.latest[next] + EPS)
     }
 
     /// Distance change of serving single-stop job `x` between nodes `k` and
@@ -2790,6 +2793,194 @@ impl<'a> Ctx<'a> {
         None
     }
 
+    /// Whether the vehicle can have `job` on board when it leaves node `k`
+    /// of its route.
+    fn carries(&self, veh: &Veh<'_>, cache: &Cache, k: usize, job: &JobC) -> bool {
+        // A reload vehicle may carry depot goods on a later trip.
+        let reloadable = veh.reload.is_some() && job.has_initial && !job.onboard && !job.start_only;
+        for d in 0..self.dims {
+            if !reloadable && cache.load[k][d] + job.carry_qty[d] > veh.cap[d] + EPS {
+                return false;
+            }
+        }
+        if veh.no_mixed_passengers {
+            if let Some(g) = job.group {
+                if cache.gmask[k] & !(1u8 << g) != 0 {
+                    return false;
+                }
+            }
+        }
+        if let Some((class, _)) = job.cargo {
+            let m = cache.cmask[k];
+            if m & self.conflicts[class] != 0 || (veh.no_mixed_classes && m & !(1u64 << class) != 0)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// `carries` at every node from the start to `k`, for goods that ride
+    /// from the start.
+    fn carried_to(&self, veh: &Veh<'_>, cache: &Cache, k: usize, job: &JobC) -> bool {
+        if veh.reload.is_none() && job.group.is_none() && job.cargo.is_none() {
+            return (0..self.dims).all(|d| cache.peak[k][d] + job.carry_qty[d] <= veh.cap[d] + EPS);
+        }
+        (0..=k).all(|k| self.carries(veh, cache, k, job))
+    }
+
+    /// The first node of route cache `c` after which a stop that is left no
+    /// earlier than `leaves` can be served: latest starts never decrease
+    /// along a route, so every earlier position misses its next stop.
+    fn first_node(c: &Cache, leaves: f64) -> usize {
+        c.latest[1..].partition_point(|&x| x + EPS < leaves)
+    }
+
+    /// `screen` for a job of one stop, or of one pickup and one delivery, at
+    /// fixed places on a route whose screen is exact, when only the cheapest
+    /// positions matter: they are collected in `top`. Distances are compared
+    /// first, so that only positions cheaper than those found so far are
+    /// timed. `extra` is added to each cost.
+    #[allow(clippy::too_many_arguments)]
+    fn cheapest(
+        &self,
+        v: usize,
+        c: &Cache,
+        route: &[Stop],
+        j: usize,
+        extra: f64,
+        delivery: &mut Vec<(f64, f64)>,
+        top: &mut Cheapest,
+    ) {
+        let (job, veh) = (&self.jobs[j], &self.vehs[v]);
+        let (o, n, locked) = (&veh.rates, route.len(), veh.locked.len());
+        if n + job.acts.len() > veh.max_stops {
+            return;
+        }
+        let extra = extra + if n == 0 { o.per_vehicle } else { 0. };
+        let (pa, pb) = &job.patterns[0];
+        let a = &job.acts[pa[0] as usize];
+        let open = a.windows[0].0;
+        let room = veh.max_dist + EPS - c.dist;
+        let cand = |delta: f64, i: usize, k: usize| Cand {
+            delta,
+            v: v as u32,
+            pattern: 0,
+            i: i as u32,
+            k: k as u32,
+            places: [0; 8],
+        };
+        // The cost of a position `detour` longer that reaches node `k + 1`
+        // at `arrival`: waits from there on absorb the push (see `screen`).
+        let price = |detour: f64, arrival: f64, k: usize| {
+            let push = (arrival - c.st[k + 1]).max(0.);
+            detour * o.per_distance_m
+                + (push - c.wait_after[k + 1]).max(0.) * o.per_duration_s
+                + extra
+        };
+        // Whether a detour alone leaves a position in the running. False for
+        // a missing road, whose cost may be no number.
+        let within =
+            |d: f64, top: &Cheapest| d * o.per_distance_m + extra < top.bound() && d <= room;
+        let first = locked.max(Self::first_node(c, open + a.service));
+        if job.carry_from_start && !self.carried_to(veh, c, first.min(n), job) {
+            return;
+        }
+        let Some(&b) = pb.first() else {
+            for i in first..=n {
+                if c.dep[i] > a.latest_end + EPS || !self.carries(veh, c, i, job) {
+                    break;
+                }
+                let detour =
+                    self.dist_to(c.loc[i], a.loc) + self.dist(a.loc, c.loc[i + 1]) - c.edge_d[i];
+                if !within(detour, top) {
+                    continue;
+                }
+                let Some(start) =
+                    Self::window_start(&a.windows, c.dep[i] + self.tlb_to(c.loc[i], a.loc))
+                else {
+                    continue;
+                };
+                let arrival = start + a.service + self.tlb(a.loc, c.loc[i + 1]);
+                if arrival <= c.latest[i + 1] + EPS {
+                    top.offer(cand(price(detour, arrival, i), i, i));
+                }
+            }
+            return;
+        };
+        let b = &job.acts[b as usize];
+        // Per node `k`: the detour of the delivery after it, and the least
+        // such detour from `k` on.
+        delivery.clear();
+        delivery.resize(n + 2, (f64::INFINITY, f64::INFINITY));
+        for k in (first + 1..=n).rev() {
+            let d = self.dist_to(c.loc[k], b.loc) + self.dist(b.loc, c.loc[k + 1]) - c.edge_d[k];
+            delivery[k] = (d, d.min(delivery[k + 1].1));
+        }
+        let (ride_d, ride_t) = (self.dist(a.loc, b.loc), self.tlb(a.loc, b.loc));
+        for i in first..=n {
+            if c.dep[i] > a.latest_end + EPS {
+                break;
+            }
+            let to = self.dist_to(c.loc[i], a.loc);
+            let next = self.dist(a.loc, c.loc[i + 1]);
+            let close = to + ride_d + self.dist(b.loc, c.loc[i + 1]) - c.edge_d[i];
+            let apart = to + next - c.edge_d[i];
+            if !within(close.min(apart + delivery[i + 1].1), top) || !self.carries(veh, c, i, job) {
+                continue;
+            }
+            let Some(start) =
+                Self::window_start(&a.windows, c.dep[i] + self.tlb_to(c.loc[i], a.loc))
+            else {
+                continue;
+            };
+            let left = start + a.service;
+            if within(close, top) {
+                if let Some(start) = Self::window_start(&b.windows, left + ride_t) {
+                    let arrival = start + b.service + self.tlb(b.loc, c.loc[i + 1]);
+                    if arrival <= c.latest[i + 1] + EPS {
+                        top.offer(cand(price(close, arrival, i), i, i));
+                    }
+                }
+            }
+            let mut t = left;
+            for k in i + 1..=n {
+                if !within(apart + delivery[k].1, top) {
+                    break;
+                }
+                let leg = if k == i + 1 {
+                    self.tlb(a.loc, c.loc[k])
+                } else {
+                    c.edge_t[k - 1]
+                };
+                let arrival = t + leg;
+                if arrival > c.latest[k] + EPS {
+                    break;
+                }
+                let (_, service, windows) = self.site(route[k - 1]);
+                let Some(start) = Self::window_start(windows, arrival.max(c.arr[k])) else {
+                    break;
+                };
+                t = start + service;
+                if !self.carries(veh, c, k, job) || t > b.latest_end + EPS {
+                    break;
+                }
+                let detour = apart + delivery[k].0;
+                if !within(detour, top) {
+                    continue;
+                }
+                let Some(start) = Self::window_start(&b.windows, t + self.tlb_to(c.loc[k], b.loc))
+                else {
+                    continue;
+                };
+                let arrival = start + b.service + self.tlb(b.loc, c.loc[k + 1]);
+                if arrival <= c.latest[k + 1] + EPS {
+                    top.offer(cand(price(detour, arrival, k), i, k));
+                }
+            }
+        }
+    }
+
     /// Screened insertion positions for job `j` on route `v`, ranked by an
     /// approximate cost delta. Each surviving candidate still needs replay.
     /// With `near` (marks and their stamp), single-block insertions are only
@@ -2829,31 +3020,7 @@ impl<'a> Ctx<'a> {
         if n + job.acts.len() > veh.max_stops {
             return;
         }
-        // A reload vehicle may carry depot goods on a later trip.
-        let reloadable = veh.reload.is_some() && job.has_initial && !job.onboard && !job.start_only;
-        let cap_ok = |k: usize| -> bool {
-            for d in 0..self.dims {
-                if !reloadable && cache.load[k][d] + job.carry_qty[d] > veh.cap[d] + EPS {
-                    return false;
-                }
-            }
-            if veh.no_mixed_passengers {
-                if let Some(g) = job.group {
-                    if cache.gmask[k] & !(1u8 << g) != 0 {
-                        return false;
-                    }
-                }
-            }
-            if let Some((class, _)) = job.cargo {
-                let m = cache.cmask[k];
-                if m & self.conflicts[class] != 0
-                    || (veh.no_mixed_classes && m & !(1u64 << class) != 0)
-                {
-                    return false;
-                }
-            }
-            true
-        };
+        let cap_ok = |k: usize| self.carries(veh, cache, k, job);
         // Run a block of activities from (time, location) towards `next`;
         // returns departure, last location and distance. An activity with
         // alternatives takes the permitted, window-feasible place with the
@@ -2945,7 +3112,12 @@ impl<'a> Ctx<'a> {
                     }
                 }
             }
-            for i in base_from..=n {
+            let leaves = earliest_leave(&job.acts[a_block[0] as usize]);
+            let first = base_from.max(Self::first_node(cache, leaves));
+            if job.carry_from_start && !(base_from..first.min(n)).all(&cap_ok) {
+                continue;
+            }
+            for i in first..=n {
                 if cache.dep[i] > first_latest + EPS {
                     break;
                 }
@@ -3140,6 +3312,30 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// The `keep` cheapest candidates offered so far, cheapest first.
+struct Cheapest {
+    keep: usize,
+    found: Vec<Cand>,
+}
+
+impl Cheapest {
+    /// A candidate that costs this much or more does not enter.
+    fn bound(&self) -> f64 {
+        if self.found.len() < self.keep {
+            f64::INFINITY
+        } else {
+            self.found[self.keep - 1].delta
+        }
+    }
+    fn offer(&mut self, c: Cand) {
+        if c.delta < self.bound() {
+            let at = self.found.partition_point(|x| x.delta <= c.delta);
+            self.found.insert(at, c);
+            self.found.truncate(self.keep);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Cand {
     delta: f64,
@@ -3149,6 +3345,46 @@ struct Cand {
     k: u32,
     /// Chosen place per activity of the inserted job.
     places: [u8; 8],
+}
+
+/// No vehicle leaves activity `a` before this, at any of its places.
+fn earliest_leave(a: &Act) -> f64 {
+    let leave = |windows: &[(f64, f64)], service: f64| {
+        windows.first().map_or(f64::NEG_INFINITY, |w| w.0) + service
+    };
+    if a.alts.is_empty() {
+        return leave(&a.windows, a.service);
+    }
+    a.alts
+        .iter()
+        .map(|x| leave(&x.windows, x.service))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// Mean speed over the arcs of up to 64 evenly spread origins.
+fn mean_speed(p: &Problem) -> f64 {
+    let (distances, durations) = match &p.travel {
+        TravelData::SyntheticEuclidean { speed_mps, .. } => return *speed_mps,
+        TravelData::Matrix {
+            distances_m,
+            durations_s,
+        } => (distances_m, durations_s),
+    };
+    let (mut metres, mut seconds) = (0., 0.);
+    for from in (0..distances.len()).step_by(distances.len().div_ceil(64).max(1)) {
+        for (d, t) in distances[from].iter().zip(&durations[from]) {
+            if let (Some(d), Some(t)) = (d, t) {
+                metres += d;
+                seconds += t;
+            }
+        }
+    }
+    let speed = metres / seconds;
+    if speed.is_finite() && speed > 0. {
+        speed
+    } else {
+        1.
+    }
 }
 
 /// Minimum product of global duration multipliers over the planning horizon.
@@ -3271,6 +3507,11 @@ struct Search<'a> {
     /// Jobs whose unreplayed screen once disagreed with the replay.
     shortcut_off: Vec<bool>,
     screen_misses: usize,
+    /// Jobs that `Ctx::cheapest` screens: one stop, or a pickup and a
+    /// delivery, at one place each.
+    simple: Vec<bool>,
+    /// Its delivery detours.
+    delivery: Vec<(f64, f64)>,
     /// Per seed job, the `RELATED` most related jobs, nearest first.
     related: Vec<Option<Box<[u32]>>>,
     /// Per job, its `GRANULAR` nearest jobs by proximity (`proximity_list`).
@@ -3324,7 +3565,8 @@ struct Search<'a> {
     /// When the caller wants the published plan (`solve`); the final descent
     /// may use a little of the time between the search deadline and this.
     publish_by: Instant,
-    trials: Trials,
+    /// Local search also tries chains of stops (`best_chain`).
+    chains: bool,
 }
 
 /// Cells over the first and the last activity of every job, at their first
@@ -3360,8 +3602,8 @@ type Ranked = Arc<[(u32, f32)]>;
 
 /// Neighbour lists over a travel matrix.
 struct Table {
-    /// Per location, its `TABLE_NEAR` closest locations (by the mean of both
-    /// directions), itself first; ranked on first use.
+    /// Per location, its `TABLE_NEAR` closest locations (`Ctx::between`),
+    /// itself first; ranked on first use.
     near: Vec<Option<Ranked>>,
     /// Per location, the job points anchored there.
     points: Vec<Vec<u32>>,
@@ -3394,7 +3636,7 @@ impl Table {
         }
         let mut all: Vec<(u32, f32)> = (0..self.near.len())
             .filter_map(|other| {
-                let apart = 0.5 * (ctx.dist(location, other) + ctx.dist_to(other, location));
+                let apart = ctx.between(location, other);
                 apart.is_finite().then_some((other as u32, apart as f32))
             })
             .collect();
@@ -3452,7 +3694,7 @@ enum Move {
         kw: usize,
     },
     /// Move `len` consecutive stops from `u` on next to `w`, before or after
-    /// it, on the same or another route (trial `chain`).
+    /// it, on the same or another route.
     Chain {
         u: usize,
         w: usize,
@@ -3475,6 +3717,13 @@ impl Move {
     }
 }
 
+/// Distance that counts as much in `relatedness` as a different vehicle class.
+const OTHER_CLASS_M: f64 = 9000.;
+/// Jobs an average ruin removes, and the stops of its longest string.
+const RUIN_JOBS: f64 = 13.;
+const RUIN_STRING: f64 = 10.;
+/// `RUIN_JOBS` where the travel matrix has no road between some places.
+const SPARSE_RUIN_JOBS: f64 = 10.;
 /// Related jobs kept per ruin seed; string removal walks the nearest
 /// `RUIN_NEAR` movable ones.
 const RELATED: usize = 128;
@@ -3963,6 +4212,34 @@ impl<'a> Search<'a> {
             && job.cargo.is_none()
             && job.patterns.iter().all(|(_, b)| b.is_empty());
         self.unchecked = false;
+        if shortcut && !granular && self.simple[j] {
+            // Every screened candidate is skipped with the blink rate, so the
+            // position taken is the one after a run of skips.
+            let mut keep = 1;
+            while self.blink > 0 && self.rand() % 1000 < self.blink {
+                keep += 1;
+            }
+            let mut top = Cheapest {
+                keep,
+                found: std::mem::take(&mut self.cands),
+            };
+            top.found.clear();
+            for &v in vehicles.iter().filter(|&&v| !self.plan.opaque[v]) {
+                let away = home != NONE && home != v as u32;
+                self.ctx.cheapest(
+                    v,
+                    &self.plan.caches[v],
+                    &self.plan.routes[v],
+                    j,
+                    if away { self.ctx.stay } else { 0. },
+                    &mut self.delivery,
+                    &mut top,
+                );
+            }
+            let chosen = (top.found.len() == keep).then(|| top.found[keep - 1]);
+            self.cands = top.found;
+            return chosen.map(|c| self.take_screened(j, c));
+        }
         self.cands.clear();
         let mut cands = std::mem::take(&mut self.cands);
         if granular {
@@ -4028,13 +4305,7 @@ impl<'a> Search<'a> {
                 break;
             }
             self.cands = cands;
-            let c = chosen?;
-            let v = c.v as usize;
-            let route = std::mem::take(&mut self.plan.routes[v]);
-            self.ctx.build(&route, j, &c, &mut self.best_buf);
-            self.plan.routes[v] = route;
-            self.unchecked = true;
-            return Some((v, c.delta));
+            return chosen.map(|c| self.take_screened(j, c));
         }
         let mut best: Option<(usize, f64)> = None;
         let mut feasible = 0;
@@ -4137,6 +4408,15 @@ impl<'a> Search<'a> {
         best
     }
 
+    /// Choose candidate `c` of job `j` without replay.
+    fn take_screened(&mut self, j: usize, c: Cand) -> (usize, f64) {
+        let v = c.v as usize;
+        self.ctx
+            .build(&self.plan.routes[v], j, &c, &mut self.best_buf);
+        self.unchecked = true;
+        (v, c.delta)
+    }
+
     fn apply_best(&mut self, j: usize, v: usize) {
         let seq = std::mem::take(&mut self.best_buf);
         self.plan.routes[v].clear();
@@ -4194,10 +4474,10 @@ impl<'a> Search<'a> {
         let eligible =
             |j: usize, v: usize| self.uniform || ctx.eligible[j].binary_search(&v).is_ok();
         let mut best: Option<(f64, Move)> = None;
-        fn keep(best: &mut Option<(f64, Move)>, delta: f64, mv: Move) {
-            if delta < -1e-7 && best.is_none_or(|(d, _)| delta < d) {
-                *best = Some((delta, mv));
-            }
+        // Distances are compared before capacities and times are checked:
+        // most moves are not cheaper than the best one so far.
+        fn improves(best: &Option<(f64, Move)>, delta: f64) -> bool {
+            delta < best.map_or(-1e-7, |(d, _)| d)
         }
         let mut order: Vec<u32> = Vec::new();
         for &w in near.iter() {
@@ -4213,6 +4493,9 @@ impl<'a> Search<'a> {
                 // between the two positions exactly.
                 let kw = plan.pos[w] as usize + 1;
                 let route = &plan.routes[a];
+                let here = ctx.jobs[u].acts[0].loc;
+                let gone = ctx.dist(ca.loc[ka - 1], ca.loc[ka + 1])
+                    - (ca.cum_d[ka + 1] - ca.cum_d[ka - 1]);
                 for after in [false, true] {
                     let target = if after { kw } else { kw - 1 };
                     // Nodes target and ka - 1 bound the change when u moves
@@ -4222,6 +4505,13 @@ impl<'a> Search<'a> {
                         || target < locked_a
                         || target.abs_diff(ka) > self.within
                     {
+                        continue;
+                    }
+                    let longer =
+                        gone + ctx.dist(ca.loc[target], here) + ctx.dist(here, ca.loc[target + 1])
+                            - ca.edge_d[target];
+                    let delta = longer * ra.per_distance_m;
+                    if !improves(&best, delta) || ca.dist + longer > ctx.vehs[a].max_dist + EPS {
                         continue;
                     }
                     order.clear();
@@ -4234,15 +4524,8 @@ impl<'a> Search<'a> {
                         order.push(u as u32);
                         (ka - 1, target + 1)
                     };
-                    if let Some(d) = ctx.stretch(ca, from, &order, to) {
-                        let delta = d - (ca.cum_d[to] - ca.cum_d[from]);
-                        if ca.dist + delta <= ctx.vehs[a].max_dist + EPS {
-                            keep(
-                                &mut best,
-                                delta * ra.per_distance_m,
-                                Move::Within { u, w, after },
-                            );
-                        }
+                    if ctx.stretch(ca, from, &order, to).is_some() {
+                        best = Some((delta, Move::Within { u, w, after }));
                     }
                 }
                 continue;
@@ -4262,35 +4545,30 @@ impl<'a> Search<'a> {
                         if k < locked_b {
                             continue;
                         }
-                        if let Some(add) = ctx.place_job(b, cb, k, u, None) {
-                            if ca.dist + out <= ctx.vehs[a].max_dist + EPS
-                                && cb.dist + add <= vb.max_dist + EPS
-                            {
-                                keep(
-                                    &mut best,
-                                    out * ra.per_distance_m + add * rb.per_distance_m - fixed_a,
-                                    Move::Relocate { u, w, after },
-                                );
-                            }
+                        let add = ctx.place_detour(cb, k, u, k + 1);
+                        let delta = out * ra.per_distance_m + add * rb.per_distance_m - fixed_a;
+                        if improves(&best, delta)
+                            && ca.dist + out <= ctx.vehs[a].max_dist + EPS
+                            && cb.dist + add <= vb.max_dist + EPS
+                            && ctx.place_fits(b, cb, k, u, None)
+                        {
+                            best = Some((delta, Move::Relocate { u, w, after }));
                         }
                     }
                 }
             }
             // Swap u and w.
             if ka > locked_a && kb > locked_b && eligible(u, b) && eligible(w, a) {
-                if let (Some(da), Some(db)) = (
-                    ctx.place_job(a, ca, ka - 1, w, Some(u)),
-                    ctx.place_job(b, cb, kb - 1, u, Some(w)),
-                ) {
-                    if ca.dist + da <= ctx.vehs[a].max_dist + EPS
-                        && cb.dist + db <= vb.max_dist + EPS
-                    {
-                        keep(
-                            &mut best,
-                            da * ra.per_distance_m + db * rb.per_distance_m,
-                            Move::Swap { u, w },
-                        );
-                    }
+                let da = ctx.place_detour(ca, ka - 1, w, ka + 1);
+                let db = ctx.place_detour(cb, kb - 1, u, kb + 1);
+                let delta = da * ra.per_distance_m + db * rb.per_distance_m;
+                if improves(&best, delta)
+                    && ca.dist + da <= ctx.vehs[a].max_dist + EPS
+                    && cb.dist + db <= vb.max_dist + EPS
+                    && ctx.place_fits(a, ca, ka - 1, w, Some(u))
+                    && ctx.place_fits(b, cb, kb - 1, u, Some(w))
+                {
+                    best = Some((delta, Move::Swap { u, w }));
                 }
             }
             // 2-opt*: A keeps its stops through u, then B's from w; B keeps
@@ -4302,44 +4580,47 @@ impl<'a> Search<'a> {
                 && self.tails_compatible(a, b)
             {
                 let (la, lb) = (ka + (nb + 1 - kb), (kb - 1) + (na - ka));
-                let arr_w = ca.dep[ka] + ctx.tlb(ca.loc[ka], cb.loc[kb]);
-                let arr_x = cb.dep[kb - 1] + ctx.tlb(cb.loc[kb - 1], ca.loc[ka + 1]);
-                let fits = (0..ctx.dims).all(|d| {
-                    (ca.load[0][d] - ca.load[ka][d]) + cb.load[kb - 1][d]
-                        <= ctx.vehs[a].cap[d] + EPS
-                        && (cb.load[0][d] - cb.load[kb - 1][d]) + ca.load[ka][d] <= vb.cap[d] + EPS
-                });
-                if la <= ctx.vehs[a].max_stops
-                    && lb <= vb.max_stops
-                    && arr_w <= cb.latest[kb] + EPS
-                    && arr_x <= ca.latest[ka + 1] + EPS
-                    && fits
-                {
-                    let dist_a =
-                        ca.cum_d[ka] + ctx.dist(ca.loc[ka], cb.loc[kb]) + (cb.dist - cb.cum_d[kb]);
-                    let dist_b = cb.cum_d[kb - 1]
-                        + ctx.dist(cb.loc[kb - 1], ca.loc[ka + 1])
-                        + (ca.dist - ca.cum_d[ka + 1]);
-                    let empty_b = lb == 0 && locked_b == 0;
-                    let tails_ok = self.uniform
+                let dist_a =
+                    ca.cum_d[ka] + ctx.dist(ca.loc[ka], cb.loc[kb]) + (cb.dist - cb.cum_d[kb]);
+                let dist_b = cb.cum_d[kb - 1]
+                    + ctx.dist(cb.loc[kb - 1], ca.loc[ka + 1])
+                    + (ca.dist - ca.cum_d[ka + 1]);
+                let empty_b = lb == 0 && locked_b == 0;
+                let delta = (dist_a - ca.dist) * ra.per_distance_m
+                    + (dist_b - cb.dist) * rb.per_distance_m
+                    - if empty_b { rb.per_vehicle } else { 0. };
+                let in_time = || {
+                    let arr_w = ca.dep[ka] + ctx.tlb(ca.loc[ka], cb.loc[kb]);
+                    let arr_x = cb.dep[kb - 1] + ctx.tlb(cb.loc[kb - 1], ca.loc[ka + 1]);
+                    arr_w <= cb.latest[kb] + EPS && arr_x <= ca.latest[ka + 1] + EPS
+                };
+                let fits = || {
+                    (0..ctx.dims).all(|d| {
+                        (ca.load[0][d] - ca.load[ka][d]) + cb.load[kb - 1][d]
+                            <= ctx.vehs[a].cap[d] + EPS
+                            && (cb.load[0][d] - cb.load[kb - 1][d]) + ca.load[ka][d]
+                                <= vb.cap[d] + EPS
+                    })
+                };
+                let tails_ok = || {
+                    self.uniform
                         || (plan.routes[b][kb - 1..]
                             .iter()
                             .all(|s| eligible(s.job as usize, a))
                             && plan.routes[a][ka..]
                                 .iter()
-                                .all(|s| eligible(s.job as usize, b)));
-                    if dist_a <= ctx.vehs[a].max_dist + EPS
-                        && dist_b <= vb.max_dist + EPS
-                        && tails_ok
-                    {
-                        keep(
-                            &mut best,
-                            (dist_a - ca.dist) * ra.per_distance_m
-                                + (dist_b - cb.dist) * rb.per_distance_m
-                                - if empty_b { rb.per_vehicle } else { 0. },
-                            Move::Tails { u, w },
-                        );
-                    }
+                                .all(|s| eligible(s.job as usize, b)))
+                };
+                if improves(&best, delta)
+                    && la <= ctx.vehs[a].max_stops
+                    && lb <= vb.max_stops
+                    && dist_a <= ctx.vehs[a].max_dist + EPS
+                    && dist_b <= vb.max_dist + EPS
+                    && in_time()
+                    && fits()
+                    && tails_ok()
+                {
+                    best = Some((delta, Move::Tails { u, w }));
                 }
             }
         }
@@ -4394,12 +4675,12 @@ impl<'a> Search<'a> {
                     continue;
                 };
                 let (da, db) = (out_u + in_w, out_w + in_u);
-                if ca.dist + da <= ctx.vehs[a].max_dist + EPS && cb.dist + db <= vb.max_dist + EPS {
-                    keep(
-                        &mut best,
-                        da * ra.per_distance_m + db * vb.rates.per_distance_m,
-                        Move::SwapStar { u, w, ku, kw },
-                    );
+                let delta = da * ra.per_distance_m + db * vb.rates.per_distance_m;
+                if improves(&best, delta)
+                    && ca.dist + da <= ctx.vehs[a].max_dist + EPS
+                    && cb.dist + db <= vb.max_dist + EPS
+                {
+                    best = Some((delta, Move::SwapStar { u, w, ku, kw }));
                 }
             }
         }
@@ -4521,7 +4802,7 @@ impl<'a> Search<'a> {
                 break;
             }
             let mut found = self.best_move(u);
-            if found.is_none() && self.trials.chain {
+            if found.is_none() && self.chains {
                 found = self.best_chain(u);
             }
             let Some((_, mv)) = found else {
@@ -4659,10 +4940,14 @@ impl<'a> Search<'a> {
         };
         let (x, y) = (&near.jobs[a], &near.jobs[b]);
         let apart = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
-        (x.release - y.release).abs() / 900.
-            + apart(x.first, y.first) / 3000.
-            + apart(x.last, y.last) / 3000.
-            + if x.class == y.class { 0. } else { 3. }
+        (x.release - y.release).abs() * self.ctx.gap_m_per_s
+            + apart(x.first, y.first)
+            + apart(x.last, y.last)
+            + if x.class == y.class {
+                0.
+            } else {
+                OTHER_CLASS_M
+            }
     }
 
     /// At least `want` jobs around `seed` (all of them when fewer exist
@@ -5752,8 +6037,9 @@ impl<'a> Search<'a> {
         self.plan.costs.iter().sum()
     }
 
-    /// Shaw relatedness: release time, pickup and delivery proximity and
-    /// shared eligibility (same vehicle class).
+    /// Shaw relatedness in metres, small when alike: the gap between release
+    /// times, the distances between the first and between the last
+    /// activities, and shared eligibility (same vehicle class).
     fn relatedness(&self, a: usize, b: usize) -> f64 {
         let ja = &self.ctx.jobs[a];
         let jb = &self.ctx.jobs[b];
@@ -5767,11 +6053,11 @@ impl<'a> Search<'a> {
         let class = if Arc::ptr_eq(&self.ctx.eligible[a], &self.ctx.eligible[b]) {
             0.
         } else {
-            3.
+            OTHER_CLASS_M
         };
-        (ja.release - jb.release).abs() / 900.
-            + self.ctx.dist(pa.loc, pb.loc) / 3000.
-            + self.ctx.dist(last(ja), last(jb)) / 3000.
+        (ja.release - jb.release).abs() * self.ctx.gap_m_per_s
+            + self.ctx.between(pa.loc, pb.loc)
+            + self.ctx.between(last(ja), last(jb))
             + class
     }
 
@@ -5786,22 +6072,37 @@ impl<'a> Search<'a> {
     /// seed through its most related jobs, cut one string of consecutive jobs
     /// from each of up to `k` distinct routes. Half of the cuts keep a
     /// preserved substring inside the removed span (split strings). Average
-    /// removal is about `AVG` jobs; strings are at most `LMAX` jobs long.
+    /// removal is about `RUIN_JOBS` jobs. Strings are at most `RUIN_STRING`
+    /// stops long, whatever the number of stops per job: counted in jobs, the
+    /// ruin of pickup-and-delivery routes cut strings twice as long from half
+    /// as many routes, and rarely emptied one. Where roads are missing a job
+    /// rarely fits into a short gap, so fewer, longer strings are cut there:
+    /// `RUIN_STRING` counts jobs and the average is `SPARSE_RUIN_JOBS`.
     fn string_ruin(
         &mut self,
         seed: usize,
         scores: &mut Vec<(f64, usize)>,
         removed: &mut Vec<usize>,
-        (used, assigned): (usize, usize),
+        (used, assigned, stops): (usize, usize, usize),
     ) {
-        const AVG: f64 = 10.;
-        const LMAX: f64 = 10.;
         const SPLIT_DEPTH: f64 = 0.01;
         if used == 0 {
             return;
         }
-        let ls_max = LMAX.min(assigned as f64 / used as f64).max(1.);
-        let ks_max = 4. * AVG / (1. + ls_max) - 1.;
+        let ls_mean = assigned as f64 / used as f64;
+        let missing = self.ctx.roads_missing;
+        // The longest string in jobs: a pair takes two of its stops.
+        let longest = |jobs: usize, stops: usize| {
+            let share = if missing {
+                1.
+            } else {
+                jobs as f64 / stops.max(1) as f64
+            };
+            (RUIN_STRING * share).min(ls_mean).max(1.)
+        };
+        let ls_max = longest(assigned, stops);
+        let jobs = if missing { SPARSE_RUIN_JOBS } else { RUIN_JOBS };
+        let ks_max = 4. * jobs / (1. + ls_max) - 1.;
         let ks = 1 + (self.unit() * ks_max.max(0.)) as usize;
         let near = RUIN_NEAR.min(scores.len());
         if near > 0 {
@@ -5832,6 +6133,7 @@ impl<'a> Search<'a> {
                 }
             }
             let len = seq.len();
+            let ls_max = longest(len, self.plan.routes[v].len());
             let Some(pos) = seq.iter().position(|&j| j == c) else {
                 continue;
             };
@@ -5873,13 +6175,12 @@ impl<'a> Search<'a> {
         if !(0..n_jobs).any(|j| self.movable(j) || self.plan.owner[j] == NONE) {
             return 0;
         }
+        if self.ctx.roads_missing {
+            let missing = self.unassigned();
+            self.link(&missing, &mut Touched::new());
+        }
         // Start from a local optimum of the constructed plan.
         self.polish_all(deadline);
-        if self.trials.pairs {
-            // At most a tenth of the budget before the annealing starts.
-            let end = started + deadline.saturating_duration_since(started) / 10;
-            self.polish_whole_all(end);
-        }
         let assigned = self
             .plan
             .owner
@@ -5888,16 +6189,18 @@ impl<'a> Search<'a> {
             .count()
             .max(1);
         let avg = (self.total_cost() / assigned as f64).max(1.);
-        // Start and final temperatures relative to the mean cost per job,
-        // the SISR ratio of 100 (Christiaens and Vanden Berghe use 100 and 1).
+        // Start and final temperatures relative to the mean cost per job: 3 and
+        // 0.03, about what SISR's 100 and 1 (Christiaens and Vanden Berghe)
+        // are on its published sets. On own synthetic requests (12 Dec) a
+        // start at 1 cost 0.5 to 1% more, from 4 to 150 iterations per job.
         // A complete plan that an earlier annealing already cooled restarts
-        // at a fifth of that: on the partitioned mixed fleets of 13 Nov (10k to
-        // 50k stops) later rounds cost about 1% less than from a full restart.
+        // at 0.2: on the partitioned mixed fleets of 13 Nov (10k to 50k
+        // stops) later rounds cost about 1% less than from a full restart.
         // A plan with unassigned work keeps the full temperature to repair it.
         let complete = !self.plan.owner.contains(&NONE);
         let (t0, tf) = (
-            if self.warm && complete { 0.2 } else { 1.0 } * avg,
-            0.01 * avg,
+            if self.warm && complete { 0.2 } else { 3.0 } * avg,
+            0.03 * avg,
         );
         // The loop keeps the unassigned list (ascending), its coverage key and
         // the plan cost up to date from the routes each iteration touched,
@@ -5905,8 +6208,6 @@ impl<'a> Search<'a> {
         // reads the whole fleet per iteration. Acceptance compares coverage
         // first and costs only at equal coverage, so no unassigned penalty
         // enters the cost comparison (any such term would cancel).
-        let mut cooling = Cooling::new(t0, tf, self.trials.anneal);
-        let mut arms = Arms::default();
         let mut current_unassigned = self.unassigned();
         let mut current_cover = self.cover(&current_unassigned);
         let mut current_cost = self.total_cost();
@@ -5917,8 +6218,9 @@ impl<'a> Search<'a> {
         let mut is_changed = vec![false; self.plan.routes.len()];
         let mut stale = false;
         let mut freed: Vec<usize> = Vec::new();
-        // Used routes and assigned jobs for the string lengths of the ruin.
-        let mut fleet = (0usize, 0usize);
+        // Used routes, assigned jobs and stops for the string lengths of the
+        // ruin.
+        let mut fleet = (0usize, 0usize, 0usize);
         let mut iterations = 0usize;
         let mut accepted = 0usize;
         let mut improvements = 0usize;
@@ -5958,26 +6260,19 @@ impl<'a> Search<'a> {
                 break;
             }
             iterations += 1;
-            let progress = now.duration_since(started).as_secs_f64() / total;
+            // Cool with whichever limit ends the search: stopped by its
+            // iterations halfway through the time, it would end hot.
+            let progress = (now.duration_since(started).as_secs_f64() / total)
+                .max(iterations as f64 / max_iterations as f64);
             let insert_tails = iterations % 2000 == 0
                 && !current_unassigned.is_empty()
                 && current_unassigned.len() <= 50;
-            let resize = self.trials.routes && iterations % 200 == 0;
-            let reheat = cooling.reheat(progress);
-            if insert_tails || resize || reheat {
-                if reheat {
-                    self.load_routes(best_routes.clone());
-                }
-                if insert_tails {
-                    for u in self.unassigned() {
-                        if Instant::now() >= deadline {
-                            break;
-                        }
-                        self.tail_swap_insert(u, deadline);
+            if insert_tails {
+                for u in self.unassigned() {
+                    if Instant::now() >= deadline {
+                        break;
                     }
-                }
-                if resize {
-                    self.change_fleet(&mut Touched::new());
+                    self.tail_swap_insert(u, deadline);
                 }
                 current_unassigned = self.unassigned();
                 current_cover = self.cover(&current_unassigned);
@@ -5992,7 +6287,6 @@ impl<'a> Search<'a> {
                     }
                     stale = false;
                     improvements += 1;
-                    cooling.improved(progress);
                 }
             }
             if iterations % 256 == 1 {
@@ -6001,9 +6295,10 @@ impl<'a> Search<'a> {
                 fleet = (
                     self.plan.routes.iter().filter(|r| !r.is_empty()).count(),
                     self.plan.owner.iter().filter(|o| **o != NONE).count(),
+                    self.plan.routes.iter().map(Vec::len).sum(),
                 );
             }
-            let temperature = cooling.temperature(progress);
+            let temperature = t0 * (tf / t0).powf(progress.min(1.));
             // Seed: an unassigned obligation most of the time.
             let seed = if !current_unassigned.is_empty() && self.rand() % 10 < 7 {
                 current_unassigned[(self.rand() as usize) % current_unassigned.len()]
@@ -6017,7 +6312,8 @@ impl<'a> Search<'a> {
                 pick
             };
             self.related_to(seed, &mut scores);
-            if scores.is_empty() {
+            // Without a job to remove, only linked jobs may still fit.
+            if scores.is_empty() && !self.ctx.roads_missing {
                 continue;
             }
             // Ruin: cut strings of consecutive jobs from the routes nearest the
@@ -6067,14 +6363,10 @@ impl<'a> Search<'a> {
                 8 | 9 => bank.sort_by(|&a, &b| depot[b].total_cmp(&depot[a])),
                 _ => bank.sort_by(|&a, &b| depot[a].total_cmp(&depot[b])),
             }
-            let arm = if self.trials.regret {
-                let random = self.rand();
-                arms.choose(!current_unassigned.is_empty(), random)
-            } else {
-                0
-            };
-            if arm == 1 {
-                self.recreate_by_regret(&bank, None, &mut touched);
+            // While work is missing, linked jobs go first every other time:
+            // jobs that fit alone may otherwise take their only way in.
+            if self.ctx.roads_missing && !current_unassigned.is_empty() && iterations % 2 == 0 {
+                self.link(&bank, &mut touched);
             }
             self.blink = 10;
             for &x in &bank {
@@ -6090,6 +6382,9 @@ impl<'a> Search<'a> {
                 }
             }
             self.blink = 0;
+            if self.ctx.roads_missing {
+                self.link(&bank, &mut touched);
+            }
             if self.ls {
                 let seeds: Vec<usize> = bank
                     .iter()
@@ -6121,35 +6416,9 @@ impl<'a> Search<'a> {
             }
             new_unassigned.extend(extra);
             let new_cover = self.cover(&new_unassigned);
-            let changed_cost = |s: &Self, touched: &Touched| {
-                touched.iter().fold(current_cost, |sum, (v, _, old)| {
-                    sum + s.plan.costs[*v] - old
-                })
-            };
-            let mut cost = changed_cost(self, &touched);
-            if self.trials.pairs && better(&(new_cover, cost), &best_key) {
-                // A new best plan: descend further with whole jobs around the
-                // change. Coverage stays as it is.
-                if self.polish_whole(&bank, &mut touched, deadline) {
-                    cost = changed_cost(self, &touched);
-                }
-            }
-            if self.trials.regret {
-                let missing = !current_unassigned.is_empty();
-                let gain = if new_cover < current_cover {
-                    1. + current_unassigned
-                        .len()
-                        .saturating_sub(new_unassigned.len()) as f64
-                } else if new_cover == current_cover {
-                    (current_cost - cost).max(0.) / avg
-                } else {
-                    0.
-                };
-                arms.record(missing, arm, gain, now.elapsed().as_secs_f64());
-            }
-            if new_cover == current_cover {
-                cooling.observe(cost - current_cost);
-            }
+            let cost = touched.iter().fold(current_cost, |sum, (v, _, old)| {
+                sum + self.plan.costs[*v] - old
+            });
             let threshold =
                 -temperature * (((self.rand() >> 11) as f64 + 1.) / (1u64 << 53) as f64).ln();
             let accept = new_cover < current_cover
@@ -6185,7 +6454,6 @@ impl<'a> Search<'a> {
                         is_changed[v] = false;
                     }
                     improvements += 1;
-                    cooling.improved(progress);
                 }
             } else {
                 self.rollback(&touched);
@@ -6197,20 +6465,17 @@ impl<'a> Search<'a> {
         {
             self.load_routes(best_routes);
         }
-        // A last descent on the published plan, SWAP* included. It may run
-        // past the search deadline into at most a quarter of the time kept
-        // back for publication.
+        // A last descent on the published plan, SWAP* and chains included. It
+        // may run past the search deadline into at most a quarter of the time
+        // kept back for publication.
         let now = Instant::now();
         let spare = self.publish_by.saturating_duration_since(deadline) / 4;
         let polish_end =
             (now + std::time::Duration::from_millis(50)).min(deadline.max(now) + spare);
         let swap_star = self.swap_star;
-        self.swap_star = swap_star.max(10);
+        (self.swap_star, self.chains) = (swap_star.max(10), true);
         self.polish_all(polish_end);
-        self.swap_star = swap_star;
-        if self.trials.pairs {
-            self.polish_whole_all(polish_end);
-        }
+        (self.swap_star, self.chains) = (swap_star, false);
         if self.diag {
             eprintln!(
                 "{}",
@@ -6798,6 +7063,16 @@ fn prepare<'a>(
         .iter()
         .map(|j| protected.contains(j.id.as_str()))
         .collect();
+    let simple = ctx
+        .jobs
+        .iter()
+        .map(|job| {
+            job.patterns.len() == 1
+                && job.patterns[0].0.len() == 1
+                && job.patterns[0].1.len() <= 1
+                && job.acts.iter().all(|a| a.alts.is_empty())
+        })
+        .collect();
     let mut search = Search {
         required,
         partner,
@@ -6815,6 +7090,8 @@ fn prepare<'a>(
         unchecked: false,
         shortcut_off: vec![false; p.jobs.len()],
         screen_misses: 0,
+        simple,
+        delivery: Vec::new(),
         related: vec![None; p.jobs.len()],
         near: vec![None; p.jobs.len()],
         near_mark: vec![0; p.jobs.len()],
@@ -6856,7 +7133,7 @@ fn prepare<'a>(
         seen_stamp: 0,
         warm: incumbent.is_some() && WARM_START.with(|w| w.get()),
         publish_by: Instant::now(),
-        trials: Trials::current(),
+        chains: false,
         exhaustive: EXHAUSTIVE_VEHICLES,
     };
     search.index_neighbourhoods();
@@ -7837,7 +8114,7 @@ mod tests {
             if a == b {
                 0.
             } else {
-                0.5 * (net.distance(a, b) + net.distance(b, a))
+                net.distance(a, b).min(net.distance(b, a))
             }
         };
         let firsts: Vec<usize> = search.ctx.jobs.iter().map(|job| job.acts[0].loc).collect();
@@ -7970,7 +8247,13 @@ mod tests {
     /// Ten deliveries (some with two windows) and two pickup-and-delivery
     /// pairs on asymmetric travel, with capacity, distance and duration limits.
     fn problem() -> Problem {
-        let mut rng = 11u64;
+        directed(11, false)
+    }
+
+    /// `problem` from another seed; `sparse` leaves out a third of the roads,
+    /// each direction on its own.
+    fn directed(seed: u64, sparse: bool) -> Problem {
+        let mut rng = seed;
         let mut next = move || {
             rng ^= rng << 13;
             rng ^= rng >> 7;
@@ -7986,7 +8269,15 @@ mod tests {
                 if i != j {
                     let e = (pts[i][0] - pts[j][0]).hypot(pts[i][1] - pts[j][1]);
                     d[i][j] = (e * (1. + 0.2 * next())).floor();
-                    t[i][j] = (d[i][j] / 10.).floor();
+                    t[i][j] = (d[i][j] / 10.).floor().max(1.);
+                }
+            }
+        }
+        let (mut d, mut t) = (json!(d), json!(t));
+        for i in (0..n).filter(|_| sparse) {
+            for j in (0..n).filter(|&j| j != i) {
+                if next() < 1. / 3. {
+                    (d[i][j], t[i][j]) = (json!(null), json!(null));
                 }
             }
         }
@@ -8092,5 +8383,312 @@ mod tests {
             feasible > 500 && infeasible > 500,
             "{feasible} {infeasible}"
         );
+    }
+
+    /// The positions `cheapest` keeps are those an exhaustive replay of every
+    /// position finds cheapest: directed and missing roads, capacity,
+    /// distance and duration limits, split windows, a fixed first stop. A
+    /// third of the requests price time, which `screen` only estimates: there
+    /// the positions are those of the full screen, all feasible in replay.
+    #[test]
+    fn the_cheapest_positions_are_those_of_an_exhaustive_replay() {
+        let mut rng = 77u64;
+        let mut rand = move |m: usize| {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng % m as u64) as usize
+        };
+        let (mut single, mut paired, mut none) = (0, 0, 0);
+        for seed in 1..60 {
+            let mut p = directed(seed, seed % 2 == 0);
+            let estimated = seed % 3 == 0;
+            if !estimated {
+                p.vehicles[0].costs = None;
+                p.objective.per_duration_s = 0.;
+                p.objective.per_distance_m = 1.;
+            }
+            p.validate().unwrap();
+            let eligible = crate::solver::vehicle_eligibility(&p);
+            let mut ctx = Ctx::new(&p, &eligible, vec![false; p.jobs.len()]);
+            let mut sc = Scratch::new(p.jobs.len(), p.locations.len());
+            let mut delivery = Vec::new();
+            let mut route: Vec<Stop> = Vec::new();
+            for trial in 0..400 {
+                let mut cache = Cache::default();
+                if trial % 20 == 0 {
+                    route.clear();
+                }
+                ctx.vehs[0].locked.clear();
+                let base = ctx
+                    .sim(0, &route, &mut sc, &[], Some(&mut cache), None)
+                    .unwrap();
+                let used = |j: usize| route.iter().any(|s| s.job as usize == j);
+                let free: Vec<usize> = (0..p.jobs.len()).filter(|&j| !used(j)).collect();
+                if free.is_empty() {
+                    route.clear();
+                    continue;
+                }
+                let j = free[rand(free.len())];
+                let locked = usize::from(!route.is_empty() && rand(4) == 0);
+                ctx.vehs[0].locked = route[..locked].to_vec();
+                let stop = |act: u16| Stop {
+                    job: j as u32,
+                    act,
+                    place: 0,
+                };
+                let mut all: Vec<(f64, Vec<Stop>)> = Vec::new();
+                for i in locked..=route.len() {
+                    let mut one = route.clone();
+                    one.insert(i, stop(0));
+                    let seqs = if ctx.jobs[j].acts.len() == 1 {
+                        vec![one]
+                    } else {
+                        (i + 1..=one.len())
+                            .map(|k| {
+                                let mut two = one.clone();
+                                two.insert(k, stop(1));
+                                two
+                            })
+                            .collect()
+                    };
+                    for seq in seqs {
+                        if let Ok(x) = ctx.sim(0, &seq, &mut sc, &[], None, None) {
+                            all.push((x.cost - base.cost, seq));
+                        }
+                    }
+                }
+                all.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let mut screened = Vec::new();
+                ctx.screen(0, &cache, &route, j, None, &[0; 8], &mut screened);
+                screened.sort_by(|a, b| a.delta.total_cmp(&b.delta));
+                for keep in [1, 3] {
+                    let mut top = Cheapest {
+                        keep,
+                        found: Vec::new(),
+                    };
+                    ctx.cheapest(0, &cache, &route, j, 0., &mut delivery, &mut top);
+                    assert_eq!(top.found.len(), keep.min(all.len()), "{seed} {trial}");
+                    for ((c, (cost, _)), full) in top.found.iter().zip(&all).zip(&screened) {
+                        assert!((c.delta - full.delta).abs() < 1e-6, "{seed} {trial} {c:?}");
+                        let mut built = Vec::new();
+                        ctx.build(&route, j, c, &mut built);
+                        let replay = ctx.sim(0, &built, &mut sc, &[], None, None).unwrap();
+                        let delta = replay.cost - base.cost;
+                        assert!(
+                            estimated
+                                || (c.delta - cost).abs() < 1e-6 && (delta - cost).abs() < 1e-6,
+                            "{seed} {trial} {c:?} {cost} {delta}"
+                        );
+                    }
+                }
+                match (all.is_empty(), ctx.jobs[j].acts.len()) {
+                    (true, _) => none += 1,
+                    (false, 1) => single += 1,
+                    _ => paired += 1,
+                }
+                if !all.is_empty() {
+                    route = all.swap_remove(rand(all.len())).1;
+                }
+            }
+        }
+        assert!(
+            single > 1000 && paired > 500 && none > 500,
+            "{single} {paired} {none}"
+        );
+    }
+
+    /// A road in one direction only still makes two places neighbours, in the
+    /// location lists and in the ranking of related jobs; two places without
+    /// any road between them are not.
+    #[test]
+    fn one_way_roads_make_neighbours() {
+        let mut p = road_fleet(300, 310, 60, 0);
+        let TravelData::Matrix {
+            distances_m,
+            durations_s,
+        } = &mut p.travel
+        else {
+            unreachable!()
+        };
+        let mut cut = |a: usize, b: usize| {
+            distances_m[a][b] = None;
+            durations_s[a][b] = None;
+        };
+        cut(1, 2);
+        cut(4, 3);
+        cut(5, 6);
+        cut(6, 5);
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let ctx = Ctx::new(&p, &eligible, vec![false; p.jobs.len()]);
+        let mut table = Table {
+            near: vec![None; p.locations.len()],
+            points: Vec::new(),
+        };
+        let mut away = |a: usize, b: usize| {
+            let near = table.around(a, &ctx);
+            near.iter()
+                .find(|x| x.0 as usize == b)
+                .map(|x| f64::from(x.1))
+        };
+        let net = Network::new(&p);
+        for (from, to) in [(2, 1), (3, 4)] {
+            let road = net.distance(from, to);
+            assert!(road.is_finite() && net.distance(to, from).is_infinite());
+            assert!((away(from, to).unwrap() - road).abs() < 1e-2);
+            assert!((away(to, from).unwrap() - road).abs() < 1e-2);
+            assert_eq!(ctx.between(from, to), road);
+        }
+        assert!(away(5, 6).is_none() && away(6, 5).is_none());
+    }
+
+    /// Visits on a ring of one-way streets with some shortcuts, where many
+    /// can only be served together with another: the search finds the optimum
+    /// of an exhaustive enumeration over directed roads. Inserting one job at
+    /// a time missed work on about half of such requests.
+    #[test]
+    fn small_one_way_networks_are_solved_to_the_enumerated_optimum() {
+        for seed in 1..9u64 {
+            let mut rng = rng_stream(seed);
+            let mut rand = move |m: u64| {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                rng % m
+            };
+            const N: usize = 8;
+            let mut roads = vec![vec![None::<f64>; N]; N];
+            for (a, row) in roads.iter_mut().enumerate() {
+                for (b, d) in row.iter_mut().enumerate() {
+                    if a == b {
+                        *d = Some(0.);
+                    } else if (a + 1) % N == b || rand(5) < 2 {
+                        *d = Some(100. + rand(900) as f64);
+                    }
+                }
+            }
+            let jobs: Vec<_> = (1..N)
+                .map(|k| {
+                    json!({"id":format!("j{k}"),"activities":[{"id":"v","kind":"visit",
+                    "load_change":[0.],"places":[{"location":k,"service_s":0.,
+                    "windows":[{"start_s":0.,"end_s":1400. + rand(1800) as f64}]}]}]})
+                })
+                .collect();
+            let p: Problem = serde_json::from_value(json!({
+                "locations":(0..N).map(|i| format!("l{i}")).collect::<Vec<_>>(),
+                "resources":["load"],
+                "travel":{"kind":"matrix","distances_m":roads,"durations_s":roads},
+                "vehicles":[{"id":"v","start":0,"end":0,"capacity":[1.],
+                    "shift":{"start_s":0.,"end_s":9000.}}],
+                "jobs":jobs,"objective":{"per_distance_m":1.},
+                "config":{"time_limit_ms":20000,"max_iterations":600,"seed":seed}}))
+            .unwrap();
+            p.validate().unwrap();
+            let close = |k: usize| p.jobs[k - 1].activities[0].places[0].windows[0].end_s;
+            // Best length per number of jobs served, over every sequence.
+            fn walk(
+                roads: &[Vec<Option<f64>>],
+                close: &dyn Fn(usize) -> f64,
+                path: &mut Vec<usize>,
+                at: f64,
+                best: &mut [f64; N],
+            ) {
+                let here = path.last().copied().unwrap_or(0);
+                if let Some(home) = roads[here][0] {
+                    best[path.len()] = best[path.len()].min(at + home);
+                }
+                for k in 1..N {
+                    if let Some(d) = roads[here][k] {
+                        if !path.contains(&k) && at + d <= close(k) {
+                            path.push(k);
+                            walk(roads, close, path, at + d, best);
+                            path.pop();
+                        }
+                    }
+                }
+            }
+            let mut best = [f64::INFINITY; N];
+            walk(&roads, &close, &mut Vec::new(), 0., &mut best);
+            let served = (0..N).rev().find(|&n| best[n].is_finite()).unwrap();
+            let eligible = crate::solver::vehicle_eligibility(&p);
+            let mut search = prepare(&p, &eligible, None, seed, false);
+            assert!(search.refresh(0));
+            let end = Instant::now() + std::time::Duration::from_secs(20);
+            search.construct(end);
+            assert_eq!(search.lns(end), 600);
+            assert_consistent(&mut search);
+            assert_eq!(search.plan.routes[0].len(), served, "seed {seed}");
+            assert!(
+                (search.total_cost() - best[served]).abs() < 1e-6,
+                "seed {seed}: {} {}",
+                search.total_cost(),
+                best[served]
+            );
+        }
+    }
+
+    /// Which jobs are related depends neither on the unit of time nor on the
+    /// speed of the fleet.
+    #[test]
+    fn related_jobs_do_not_depend_on_the_unit_of_time() {
+        let mut p = planar_fleet(200, 20, false, 0);
+        for (j, job) in p.jobs.iter_mut().enumerate() {
+            job.activities[0].places[0].windows[0].start_s = ((j * 37) % 100) as f64 * 100.;
+        }
+        let mut q = p.clone();
+        let TravelData::SyntheticEuclidean { speed_mps, .. } = &mut q.travel else {
+            unreachable!()
+        };
+        *speed_mps /= 60.;
+        for job in &mut q.jobs {
+            job.activities[0].places[0].windows[0].start_s *= 60.;
+            job.activities[0].places[0].windows[0].end_s *= 60.;
+        }
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let (a, b) = (
+            prepare(&p, &eligible, None, 7, false),
+            prepare(&q, &eligible, None, 7, false),
+        );
+        for x in 1..200 {
+            let (r, s) = (a.relatedness(0, x), b.relatedness(0, x));
+            assert!((r - s).abs() <= 1e-9 * r, "{x}: {r} {s}");
+        }
+    }
+
+    /// The longest string a ruin cuts counts stops, so a pickup-and-delivery
+    /// route loses at most half as many jobs at once as a delivery route.
+    #[test]
+    fn ruin_strings_are_limited_in_stops() {
+        let p = planar_fleet(120, 4, false, 0);
+        let eligible = crate::solver::vehicle_eligibility(&p);
+        let mut search = prepare(&p, &eligible, None, 7, false);
+        for v in 0..p.vehicles.len() {
+            assert!(search.refresh(v));
+        }
+        search.construct(Instant::now() + std::time::Duration::from_secs(120));
+        let assigned = search.plan.owner.iter().filter(|o| **o != NONE).count();
+        let used = search.plan.routes.iter().filter(|r| !r.is_empty()).count();
+        assert!(assigned > 15 * used, "{assigned} {used}");
+        let mut longest = 0;
+        let (mut scores, mut removed) = (Vec::new(), Vec::new());
+        for round in 0..400 {
+            let seed = round % p.jobs.len();
+            search.related_to(seed, &mut scores);
+            removed.clear();
+            search.string_ruin(
+                seed,
+                &mut scores,
+                &mut removed,
+                (used, assigned, 2 * assigned),
+            );
+            for v in 0..p.vehicles.len() {
+                let cut = removed
+                    .iter()
+                    .filter(|&&j| search.plan.owner[j] == v as u32)
+                    .count();
+                longest = longest.max(cut);
+            }
+        }
+        assert_eq!(longest, (RUIN_STRING / 2.) as usize);
     }
 }

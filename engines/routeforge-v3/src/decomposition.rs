@@ -419,7 +419,8 @@ pub(super) fn partition(
     }
     let net = Network::new(p);
     let far = 1e15;
-    let d = |a: usize, b: usize| (0.5 * (net.distance(a, b) + net.distance(b, a))).min(far);
+    // The shorter direction, as in `Ctx::between`.
+    let d = |a: usize, b: usize| net.distance(a, b).min(net.distance(b, a)).min(far);
     // Anchor: the first activity's location and 30-minute release bucket, so a
     // dense location (a depot) can spread over several parts.
     let mut anchor: Vec<(usize, i64)> = p
