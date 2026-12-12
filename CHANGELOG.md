@@ -3,7 +3,13 @@
 All notable changes to the RouteForge engine (`engines/routeforge-v3`). Dates are
 UTC. Measured results live in [docs/results](docs/results/).
 
-## Unreleased
+## 0.8.0 — 2026-12-12
+
+The [four-solver comparison](docs/results/2026-12-12-head-to-head/README.md)
+records coverage, distance, fleet use and time for the solver in this release.
+The [installation guide](docs/GETTING-STARTED.md) covers binaries, source builds
+and using the Rust library. When upgrading, allow for different route assignments
+with the same seed. Revalidate saved plans against their original inputs.
 
 The fleet kernel changes under Search and "Missing roads" are measured on
 matched inputs, budgets and one pinned CPU: [fleet kernel search, 12

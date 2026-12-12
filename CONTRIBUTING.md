@@ -19,21 +19,28 @@ independent verifier. Contributions keep that property.
 
 ## Development
 
-Rust 1.99.0 is the validated toolchain (Linux, macOS and WSL).
+Use Rust 1.99.0 and Python 3.12 or newer. The full check runs on Linux or WSL.
+From the repository root, run `bash tools/check.sh`. For an engine-only change,
+these are the individual checks from a fresh shell at the repository root.
 
 ```sh
 cd engines/routeforge-v3
 cargo fmt --check
-cargo clippy --release --all-targets -- -D warnings
-cargo test --release                       # default: the fleet kernel chosen per request
-ROUTEFORGE_KERNEL=0 cargo test --release   # scheduler path alone
-ROUTEFORGE_KERNEL=1 cargo test --release   # pure fleet kernel on every request
+cargo clippy --locked --release --all-targets -- -D warnings
+cargo test --locked --release                       # default: the fleet kernel chosen per request
+ROUTEFORGE_KERNEL=0 cargo test --locked --release   # scheduler path alone
+ROUTEFORGE_KERNEL=1 cargo test --locked --release   # pure fleet kernel on every request
 ```
 
-All three test runs must pass. `bash tools/check.sh` runs these for the engine, the same
-checks for both integration crates and the Python suites, as CI does. New constraints need tests for the scheduler, the fleet
+All three runs must pass. New constraints need tests for the scheduler, the fleet
 kernel (when it times the constraint natively) and the verifier, including a test
 in which the verifier rejects a violating plan.
+
+## Checking the examples
+
+After a release build, run the [quick start](docs/GETTING-STARTED.md#build-from-source)
+and the [live demos](examples/live/README.md). CI exercises them on Linux.
+Keep fixtures synthetic. Generated plans stay out of Git.
 
 ## Pull requests
 
@@ -48,6 +55,7 @@ in which the verifier rejects a violating plan.
 
 ## Reporting problems
 
-Open an issue with the request JSON (or a minimal reproduction), the command, the
+Ask usage questions in [Discussions](https://github.com/lord007tn/routeforge/discussions).
+For a bug, open an issue with a small synthetic request, the command, the
 engine version (`routeforge --version`) and what you expected. For security
 issues, see [SECURITY.md](SECURITY.md).

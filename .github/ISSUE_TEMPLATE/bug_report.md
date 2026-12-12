@@ -1,8 +1,12 @@
 ---
 name: Bug report
-about: A crash, a wrong result or a plan the verifier should have rejected
+about: Unexpected behavior, installation trouble or a routing regression
 labels: bug
 ---
+
+For a crash, resource exhaustion or an accepted plan that violates a hard rule,
+please [report privately](https://github.com/lord007tn/routeforge/security/advisories/new).
+Use fictional locations and IDs. Remove customer data, provider responses and credentials.
 
 **What happened**
 
@@ -12,7 +16,7 @@ labels: bug
 
 - Engine version (`routeforge --version`):
 - Command and environment variables (for example `ROUTEFORGE_KERNEL`):
-- Request JSON, or a minimal one that reproduces it (attach or link):
+- Minimal synthetic request JSON:
 
 **Output**
 

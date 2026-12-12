@@ -9,8 +9,8 @@ repeats it for the crate).
 
 ## Third-party software
 
-* Rust dependencies keep their own licences. Their texts for the recorded Linux
-  target are in [`engines/routeforge-v3/third-party-licenses`](../engines/routeforge-v3/third-party-licenses/),
+* Rust dependencies keep their own licences. Their texts for the recorded release
+  targets are in [`engines/routeforge-v3/third-party-licenses`](../engines/routeforge-v3/third-party-licenses/),
   indexed by [THIRD_PARTY_NOTICES.md](../engines/routeforge-v3/THIRD_PARTY_NOTICES.md).
   Other compilation targets may pull different dependency versions.
 * The benchmark comparison installs PyVRP (MIT), OR-Tools (Apache-2.0) and pyvroom
@@ -20,7 +20,10 @@ repeats it for the crate).
 
 ## Data
 
-* Benchmark instances are not redistributed. `benchmarks/compare` reads the
+* The Git tree excludes the classic benchmark inputs. The separate v0.8.0
+  replay archive includes the 24 selected instances and reference routes with
+  their upstream MIT licence in `inputs/LICENSE` and source hashes in `manifest.json`.
+  The standalone `benchmarks/compare` suite reads the
   [PyVRP/Instances](https://github.com/PyVRP/Instances) collection (MIT), which
   users fetch themselves; the original Solomon, Gehring and Homberger, and Li and
   Lim instances are public academic benchmarks.

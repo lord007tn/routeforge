@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report vulnerabilities privately through GitHub's
-[private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
+[private vulnerability reporting](https://github.com/lord007tn/routeforge/security/advisories/new)
 ("Report a vulnerability" on the repository's Security tab), not in a public issue.
 Include the affected version, a reproduction and the impact you expect. You will
 get an acknowledgement, and a fix or mitigation plan once the report is confirmed.

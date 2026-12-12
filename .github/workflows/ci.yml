@@ -52,6 +52,17 @@ jobs:
           ROUTEFORGE_KERNEL: "1"
         run: cargo test --locked --release
 
+      - name: Exercise the documented CLI and live examples
+        if: matrix.crate == 'engines/routeforge-v3'
+        run: |
+          RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
+          cargo build --release --locked
+          engine=./target/release/routeforge
+          "$engine" solve examples/quickstart.json "$RUNNER_TEMP/plan.json"
+          "$engine" validate-summary examples/quickstart.json "$RUNNER_TEMP/plan.json"
+          python3 ../../examples/live/demo.py --engine "$engine"
+          python3 ../../examples/live/session_demo.py --engine "$engine"
+
   python:
     runs-on: ubuntu-latest
     steps:

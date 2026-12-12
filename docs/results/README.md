@@ -5,6 +5,7 @@ hardware, what was verified and what the numbers do not show.
 
 | Folder | Contents |
 |---|---|
+| [2026-12-12-head-to-head](2026-12-12-head-to-head/README.md) | 24 classic cases against PyVRP, VROOM and OR-Tools, with a downloadable replay |
 | [2026-12-12-kernel-search](2026-12-12-kernel-search/README.md) | Fleet kernel search and missing roads against `c559cbc` |
 | [0.7.0](0.7.0/README.md) | Plan stability in replans, travel-matrix fleets, planar ladder and time limits |
 | [2026-11-13-search](2026-11-13-search/README.md) | Indexed search from 1,000 to one million stops, event replanning |
@@ -25,6 +26,7 @@ legacy format converter only.
 
 ## Raw outputs
 
-Plans, logs and replay outputs are not kept. Every result row records the
-SHA-256 of its input and output, so a rerun on the cited commit can be compared
-by hash where the run is deterministic, and by the reported measures otherwise.
+Raw plans and logs stay outside Git. For the December comparison, use the
+[release replay archive](2026-12-12-head-to-head/README.md#replay-the-results).
+For deterministic reruns, compare the recorded input and output SHA-256
+digests when available. For timed search, compare coverage and measured scores.

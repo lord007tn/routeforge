@@ -8,6 +8,35 @@ per-vehicle prices, time-dependent traffic, and synchronized transfers between
 vehicles, all in one model. Every plan it
 publishes is replayed by an independent verifier that does not trust the search.
 
+[Download v0.8.0](https://github.com/lord007tn/routeforge/releases/tag/v0.8.0)
+· [Installation and Rust API](docs/GETTING-STARTED.md)
+· [JSON format](engines/routeforge-v3/INPUT.md)
+· [Live demo](examples/live/README.md)
+· [Questions](https://github.com/lord007tn/routeforge/discussions)
+
+## Quick start
+
+Download the [Linux x86-64 archive](https://github.com/lord007tn/routeforge/releases/download/v0.8.0/routeforge-0.8.0-linux-x86_64.tar.gz)
+or [Windows x64 ZIP](https://github.com/lord007tn/routeforge/releases/download/v0.8.0/routeforge-0.8.0-windows-x86_64.zip).
+[Verify the checksum](docs/GETTING-STARTED.md#check-a-download), extract it
+and open a terminal in the extracted folder. The sample runs offline.
+
+```sh
+./routeforge solve quickstart.json plan.json
+./routeforge validate-summary quickstart.json plan.json
+```
+
+In PowerShell use `./routeforge.exe`. Expect one job, two activities, 4,900 m
+and no unassigned jobs. Inspect `plan.json` for arrival times, loads and fuel.
+**A valid plan can be partial.** Check `dispatchable` and `unassigned` before
+using it. The verifier checks the supplied rules. Search is heuristic and
+does not prove optimality or infeasibility.
+
+With rustup and Rust 1.99.0 installed, run
+`cargo +1.99.0 install --locked --git https://github.com/lord007tn/routeforge --tag v0.8.0 routeforge`.
+The [sample request](engines/routeforge-v3/examples/quickstart.json) and
+[getting started guide](docs/GETTING-STARTED.md) show how to run it from source.
+
 ## Why RouteForge
 
 * **One model for the rules dispatchers face.** Male/female passenger groups that
@@ -16,15 +45,36 @@ publishes is replayed by an independent verifier that does not trust the search.
   per-vehicle prices, driver handovers, alternative stop locations and live
   state. See the [capability comparison](docs/CAPABILITIES.md).
 * **Plans you can dispatch.** The verifier recomputes every leg, wait, load,
-  fuel level, driver clock and custody fact. A plan that breaks a rule is never
-  returned; work that cannot be served is reported as unassigned.
+  fuel level, driver clock and custody fact. The result lists jobs left
+  unassigned so you can decide how to handle them.
 * **Live replanning.** Accepted prefixes, onboard custody, completed history,
-  vehicles between stops, and new or changed jobs mid-day. A replan keeps each
-  job on its vehicle unless moving it pays for itself.
+  vehicles between stops, and new or changed jobs mid-day. A configurable price
+  discourages unnecessary changes to vehicle assignments.
 * **Measured on classic benchmarks and rich fleets**, with coverage and replay
   reported separately from route cost.
 
 ## Results
+
+On [24 classic routing problems](docs/results/2026-12-12-head-to-head/README.md)
+with two runs per solver, all four solvers served every stop. RouteForge
+had the smallest mean distance gap to the published references. PyVRP was
+close and won all four R2 cases. VROOM used the least total time.
+
+| Solver | Mean distance gap | Complete runs | Total adapter time |
+|---|---:|---:|---:|
+| RouteForge (commit `72a60f1`) | 0.271% | 48/48 | 461.0 s |
+| PyVRP | 0.392% | 48/48 | 469.7 s |
+| VROOM | 7.253% | 48/48 | 332.7 s |
+| OR-Tools | 9.434% | 48/48 | 468.4 s |
+
+One CPU, 5–30 seconds per run by size. The paired interval for the difference
+with PyVRP includes zero. These cases measure distance under time windows.
+Fleet cost, live revisions and throughput need separate tests.
+[Replay all scores offline](docs/results/2026-12-12-head-to-head/README.md#replay-the-results)
+or see [search changes and regressions](docs/results/2026-12-12-kernel-search/README.md).
+
+<details>
+<summary>Earlier releases and scale tests, including synthetic million-stop fleets</summary>
 
 **Stable replans (0.7.0, 16 November 2026)**: a replan now prices every job it
 would move to another vehicle (by default a tenth of the previous plan's mean
@@ -154,32 +204,7 @@ and 51% of a 1M-stop synthetic request in 60 s
 ([scale runs](docs/results/0.5.0/scale-partitions.csv)). These are partial
 plans, reported as such.
 
-## Quick start
-
-Rust 1.99.0 on Linux or WSL (other platforms are not yet validated).
-
-```sh
-cd engines/routeforge-v3
-cargo build --release
-./target/release/routeforge solve examples/quickstart.json /tmp/plan.json
-./target/release/routeforge validate examples/quickstart.json /tmp/plan.json
-
-# Driving and rest rules on a long-haul loop
-./target/release/routeforge solve examples/rest-rules.json /tmp/rest.json
-
-# Live replanning from observed state
-./target/release/routeforge replan request.json result.json
-./target/release/routeforge validate-replan request.json result.json
-```
-
-The engine picks its search per request. `ROUTEFORGE_KERNEL=0` restricts it to
-the scheduler path, `1` forces the pure fleet kernel
-([architecture](docs/ARCHITECTURE.md)).
-
-A successful exit can carry a valid **partial** plan: check `unassigned` and
-`dispatchable` before dispatching. The JSON contract is in
-[INPUT.md](engines/routeforge-v3/INPUT.md); live replanning in
-[LIVE.md](engines/routeforge-v3/LIVE.md).
+</details>
 
 ## What the engine models
 

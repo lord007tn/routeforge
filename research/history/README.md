@@ -1,7 +1,8 @@
 # History
 
 Earlier rounds of the project, kept for the research record. Nothing here is part of the
-current engine or its tests.
+current engine or its tests. Some links in these archived reports point to retired
+run files. For reproducible comparisons use the [current results index](../../docs/results/README.md).
 
 | Path | Contents |
 |---|---|

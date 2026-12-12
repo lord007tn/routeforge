@@ -4,7 +4,9 @@ title: "RouteForge: feasibility-first rich vehicle routing and live replanning"
 type: software
 authors:
   - name: "RouteForge contributors"
-version: "0.7.0"
+version: "0.8.0"
+date-released: 2026-12-12
+repository-code: "https://github.com/lord007tn/routeforge"
 license: MIT
 abstract: >-
   A Rust engine for rich vehicle routing and live replanning: pickup and

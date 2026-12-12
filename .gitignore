@@ -42,6 +42,11 @@ datasets/generated/
 *.out
 *.tmp
 
+# Outputs of the documented quick start and live examples.
+/plan.json
+/engines/routeforge-v3/plan.json
+/examples/live/generated/
+
 # Local credentials and machine configuration.
 .env
 .env.*

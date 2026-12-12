@@ -5,11 +5,11 @@ This is a small **synthetic** executable scenario, not a live weather feed or cu
 From a Linux/WSL shell, after building the engine:
 
 ```sh
-python3 examples/live/demo.py --engine engines/routeforge-v3/bin/routeforge
-python3 examples/live/session_demo.py --engine engines/routeforge-v3/bin/routeforge
+python3 examples/live/demo.py --engine engines/routeforge-v3/target/release/routeforge
+python3 examples/live/session_demo.py --engine engines/routeforge-v3/target/release/routeforge
 ```
 
-Run from the laboratory root. The first script writes `initial.problem.json` and `update.request.template.json`, solves and independently validates the initial plan, inserts it into the update request, then runs `replan` and `validate-replan`. The second exercises actual JSONL initialization, replanning, duplicate detection, rejection of a replaced accepted stop location, and a current dispatchable snapshot. Generated evidence stays inside this folder's `generated/` subfolder. Running the first script without `--engine` only regenerates the two input fixtures.
+Run from the repository root. The first script writes `initial.problem.json` and `update.request.template.json`, solves and independently validates the initial plan, inserts it into the update request, then runs `replan` and `validate-replan`. The second exercises actual JSONL initialization, replanning, duplicate detection, rejection of a replaced accepted stop location, and a current dispatchable snapshot. Generated evidence stays inside this folder's `generated/` subfolder. Running the first script without `--engine` only regenerates the two input fixtures.
 
 The update is a complete authoritative problem snapshot plus observations. It uses stable job and activity IDs to remap the prior plan, rather than reusing stale array indices or timestamps. Keep original job definitions for every activity in the completion history. Do not feed the previous *residual* problem back as the original problem: lifetime budgets would otherwise be subtracted twice.
 

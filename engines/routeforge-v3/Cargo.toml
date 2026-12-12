@@ -1,10 +1,13 @@
 [package]
 name = "routeforge"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Feasibility-first rich vehicle routing with pickup/delivery, fuel, traffic and passenger policies"
 license = "MIT"
+repository = "https://github.com/lord007tn/routeforge"
+keywords = ["vrp", "routing", "logistics", "optimization", "scheduling"]
+categories = ["algorithms", "command-line-utilities"]
 
 [dependencies]
 serde = { version = "=1.0.229", features = ["derive"] }

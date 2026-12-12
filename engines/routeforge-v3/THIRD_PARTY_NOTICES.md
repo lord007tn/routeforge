@@ -2,9 +2,11 @@
 
 The following licence texts were copied from the exact locally resolved Cargo registry sources using offline, locked Cargo metadata. Cargo.lock pins versions and registry checksums. The engine's own MIT licence does not replace these dependency licences.
 
-Cargo.lock SHA256: `ca0689836bb8ce95427e8cd0715d323452e11db825cc0eb1a201dcefd353a625`.
+Cargo.lock SHA256: `706201a27f76e2c0ceef980f46df8254cf5c877c3291e5fb0fbbf9d98a5e575f`.
 
-Captured compilation target: `x86_64-unknown-linux-gnu`.
+The locked dependency graph was checked on `x86_64-unknown-linux-gnu`,
+`x86_64-unknown-linux-musl` and `x86_64-pc-windows-gnu`. All three select
+the same crates. Binary archives include additional toolchain notices.
 
 - **block-buffer-0.10.4** — declared licence: `MIT OR Apache-2.0`
   - [LICENSE-APACHE](third-party-licenses/block-buffer-0.10.4/LICENSE-APACHE)
@@ -86,7 +88,7 @@ Captured compilation target: `x86_64-unknown-linux-gnu`.
 - **zmij-1.0.23** — declared licence: `MIT`
   - [LICENSE-MIT](third-party-licenses/zmij-1.0.23/LICENSE-MIT)
 
-The following lockfile entries are not selected in Cargo's graph for this captured target. Their licence text is not established by this inventory; no remote fetch was performed:
+The following lockfile entries are not selected in Cargo's graph for these targets. Their licence text is not established by this inventory; no remote fetch was performed:
 - `libc-0.2.190` — local registry source available: `False`.
 
-These notices cover the resolved Rust build/runtime dependency graph for RouteForge v3 on the captured target. Benchmark competitors are separate installations; their actual installed package metadata is recorded by the release capture.
+These notices cover the resolved Rust build/runtime dependency graph for RouteForge v3 on the listed targets. Benchmark competitors are separate installations; their actual installed package metadata is recorded by the release capture.

@@ -441,7 +441,7 @@ pub struct Condition {
     pub kind: ConditionKind,
     pub start_s: f64,
     pub end_s: f64,
-    /// None applies globally; Some([a,b]) applies to that directed arc.
+    /// `None` applies globally. `Some([a, b])` applies to the directed arc from a to b.
     pub arc: Option<[usize; 2]>,
     #[serde(default = "one")]
     pub duration_multiplier: f64,
