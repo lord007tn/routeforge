@@ -8,9 +8,9 @@ description = "Bounded, fail-closed saved observation boundary for Routeforge se
 
 [dependencies]
 routeforge = { path = "../../engines/routeforge-v3" }
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
-sha2 = "=0.10.9"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+sha2 = "0.10.9"
 
 [profile.release]
 lto = "thin"

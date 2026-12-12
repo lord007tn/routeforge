@@ -52,6 +52,14 @@ jobs:
           ROUTEFORGE_KERNEL: "1"
         run: cargo test --locked --release
 
+      - name: Check the library from a fresh application
+        if: matrix.crate == 'engines/routeforge-v3'
+        run: |
+          cargo new --quiet --vcs none "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          cargo add --path "$GITHUB_WORKSPACE/engines/routeforge-v3"
+          echo 'fn main() { let _ = routeforge::solve; }' > src/main.rs
+          cargo check
       - name: Exercise the documented CLI and live examples
         if: matrix.crate == 'engines/routeforge-v3'
         run: |

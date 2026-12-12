@@ -2,7 +2,7 @@
 
 The following licence texts were copied from the exact locally resolved Cargo registry sources using offline, locked Cargo metadata. Cargo.lock pins versions and registry checksums. The engine's own MIT licence does not replace these dependency licences.
 
-Cargo.lock SHA256: `706201a27f76e2c0ceef980f46df8254cf5c877c3291e5fb0fbbf9d98a5e575f`.
+Cargo.lock SHA256: `a463f6286ac8ea7edf6653a4d4b998be44d9209d38213a270a0c45209452dad5`.
 
 The locked dependency graph was checked on `x86_64-unknown-linux-gnu`,
 `x86_64-unknown-linux-musl` and `x86_64-pc-windows-gnu`. All three select
@@ -56,15 +56,15 @@ the same crates. Binary archives include additional toolchain notices.
 - **rayon-core-1.13.0** — declared licence: `MIT OR Apache-2.0`
   - [LICENSE-APACHE](third-party-licenses/rayon-core-1.13.0/LICENSE-APACHE)
   - [LICENSE-MIT](third-party-licenses/rayon-core-1.13.0/LICENSE-MIT)
-- **serde-1.0.229** — declared licence: `MIT OR Apache-2.0`
-  - [LICENSE-APACHE](third-party-licenses/serde-1.0.229/LICENSE-APACHE)
-  - [LICENSE-MIT](third-party-licenses/serde-1.0.229/LICENSE-MIT)
-- **serde_core-1.0.229** — declared licence: `MIT OR Apache-2.0`
-  - [LICENSE-APACHE](third-party-licenses/serde_core-1.0.229/LICENSE-APACHE)
-  - [LICENSE-MIT](third-party-licenses/serde_core-1.0.229/LICENSE-MIT)
-- **serde_derive-1.0.229** — declared licence: `MIT OR Apache-2.0`
-  - [LICENSE-APACHE](third-party-licenses/serde_derive-1.0.229/LICENSE-APACHE)
-  - [LICENSE-MIT](third-party-licenses/serde_derive-1.0.229/LICENSE-MIT)
+- **serde-1.0.230** — declared licence: `MIT OR Apache-2.0`
+  - [LICENSE-APACHE](third-party-licenses/serde-1.0.230/LICENSE-APACHE)
+  - [LICENSE-MIT](third-party-licenses/serde-1.0.230/LICENSE-MIT)
+- **serde_core-1.0.230** — declared licence: `MIT OR Apache-2.0`
+  - [LICENSE-APACHE](third-party-licenses/serde_core-1.0.230/LICENSE-APACHE)
+  - [LICENSE-MIT](third-party-licenses/serde_core-1.0.230/LICENSE-MIT)
+- **serde_derive-1.0.230** — declared licence: `MIT OR Apache-2.0`
+  - [LICENSE-APACHE](third-party-licenses/serde_derive-1.0.230/LICENSE-APACHE)
+  - [LICENSE-MIT](third-party-licenses/serde_derive-1.0.230/LICENSE-MIT)
 - **serde_json-1.0.154** — declared licence: `MIT OR Apache-2.0`
   - [LICENSE-APACHE](third-party-licenses/serde_json-1.0.154/LICENSE-APACHE)
   - [LICENSE-MIT](third-party-licenses/serde_json-1.0.154/LICENSE-MIT)

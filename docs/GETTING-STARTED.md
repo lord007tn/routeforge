@@ -7,30 +7,30 @@ or a database.
 ## Check a download
 
 Get the archive for your machine and `SHA256SUMS` from the
-[v0.8.0 release](https://github.com/lord007tn/routeforge/releases/tag/v0.8.0).
+[v0.8.1 release](https://github.com/lord007tn/routeforge/releases/tag/v0.8.1).
 The checksum checks the archive against the published file. The binaries are
 unsigned. On Linux x86-64, including WSL, run these commands in a fresh directory.
 
 ```sh
-base=https://github.com/lord007tn/routeforge/releases/download/v0.8.0
-file=routeforge-0.8.0-linux-x86_64.tar.gz
+base=https://github.com/lord007tn/routeforge/releases/download/v0.8.1
+file=routeforge-0.8.1-linux-x86_64.tar.gz
 curl -fLO "$base/$file"
 curl -fLO "$base/SHA256SUMS"
 grep -F "  $file" SHA256SUMS | sha256sum -c - &&
-  tar -xzf "$file" && cd routeforge-0.8.0-linux-x86_64
+  tar -xzf "$file" && cd routeforge-0.8.1-linux-x86_64
 ```
 
 On Windows x64, open PowerShell in an empty directory.
 
 ```powershell
-$base = "https://github.com/lord007tn/routeforge/releases/download/v0.8.0"
-$file = "routeforge-0.8.0-windows-x86_64.zip"
+$base = "https://github.com/lord007tn/routeforge/releases/download/v0.8.1"
+$file = "routeforge-0.8.1-windows-x86_64.zip"
 Invoke-WebRequest "$base/$file" -OutFile $file
 Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS
 $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
 if ((Get-Content SHA256SUMS) -cnotcontains "$hash  $file") { throw "Checksum mismatch" }
 Expand-Archive -LiteralPath $file -DestinationPath .
-Set-Location routeforge-0.8.0-windows-x86_64
+Set-Location routeforge-0.8.1-windows-x86_64
 ```
 
 ## Solve and replay
@@ -63,7 +63,7 @@ Use rustup with Rust 1.99.0, a system linker and Git. The commands below are
 tested on Linux. For other platforms, build from source if a binary is unavailable.
 
 ```sh
-git clone --branch v0.8.0 --depth 1 https://github.com/lord007tn/routeforge.git
+git clone --branch v0.8.1 --depth 1 https://github.com/lord007tn/routeforge.git
 cd routeforge/engines/routeforge-v3
 cargo build --release --locked
 ./target/release/routeforge solve examples/quickstart.json plan.json
@@ -84,7 +84,7 @@ Add the following entries under `[dependencies]` in a Rust application.
 Pin the tag to keep solver changes explicit.
 
 ```toml
-routeforge = { git = "https://github.com/lord007tn/routeforge", tag = "v0.8.0" }
+routeforge = { git = "https://github.com/lord007tn/routeforge", tag = "v0.8.1" }
 serde_json = "1"
 ```
 

@@ -20,7 +20,7 @@ repeats it for the crate).
 
 ## Data
 
-* The Git tree excludes the classic benchmark inputs. The separate v0.8.0
+* The Git tree excludes the classic benchmark inputs. The separate v0.8.1
   replay archive includes the 24 selected instances and reference routes with
   their upstream MIT licence in `inputs/LICENSE` and source hashes in `manifest.json`.
   The standalone `benchmarks/compare` suite reads the

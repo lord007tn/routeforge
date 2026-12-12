@@ -8,7 +8,7 @@ per-vehicle prices, time-dependent traffic, and synchronized transfers between
 vehicles, all in one model. Every plan it
 publishes is replayed by an independent verifier that does not trust the search.
 
-[Download v0.8.0](https://github.com/lord007tn/routeforge/releases/tag/v0.8.0)
+[Download v0.8.1](https://github.com/lord007tn/routeforge/releases/tag/v0.8.1)
 · [Installation and Rust API](docs/GETTING-STARTED.md)
 · [JSON format](engines/routeforge-v3/INPUT.md)
 · [Live demo](examples/live/README.md)
@@ -16,8 +16,8 @@ publishes is replayed by an independent verifier that does not trust the search.
 
 ## Quick start
 
-Download the [Linux x86-64 archive](https://github.com/lord007tn/routeforge/releases/download/v0.8.0/routeforge-0.8.0-linux-x86_64.tar.gz)
-or [Windows x64 ZIP](https://github.com/lord007tn/routeforge/releases/download/v0.8.0/routeforge-0.8.0-windows-x86_64.zip).
+Download the [Linux x86-64 archive](https://github.com/lord007tn/routeforge/releases/download/v0.8.1/routeforge-0.8.1-linux-x86_64.tar.gz)
+or [Windows x64 ZIP](https://github.com/lord007tn/routeforge/releases/download/v0.8.1/routeforge-0.8.1-windows-x86_64.zip).
 [Verify the checksum](docs/GETTING-STARTED.md#check-a-download), extract it
 and open a terminal in the extracted folder. The sample runs offline.
 
@@ -33,7 +33,7 @@ using it. The verifier checks the supplied rules. Search is heuristic and
 does not prove optimality or infeasibility.
 
 With rustup and Rust 1.99.0 installed, run
-`cargo +1.99.0 install --locked --git https://github.com/lord007tn/routeforge --tag v0.8.0 routeforge`.
+`cargo +1.99.0 install --locked --git https://github.com/lord007tn/routeforge --tag v0.8.1 routeforge`.
 The [sample request](engines/routeforge-v3/examples/quickstart.json) and
 [getting started guide](docs/GETTING-STARTED.md) show how to run it from source.
 

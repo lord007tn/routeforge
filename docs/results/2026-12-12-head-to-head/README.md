@@ -2,7 +2,7 @@
 
 12 December 2026 · local WSL Ubuntu release build · [RouteForge 72a60f1](https://github.com/lord007tn/routeforge/commit/72a60f1c9ff4da7af78420e81ff4315731373a49)
 
-**RouteForge ranked first for distance on this sample. PyVRP was close. VROOM finished fastest overall.** All four served every required stop in the main test. The routing logic in v0.8.0 matches the measured revision. The binary hash in the replay identifies the earlier benchmark build. Each case contributes equally, after averaging two runs. A lower gap means a shorter route set relative to the published best-known solution. The primary objective is total distance. Vehicle count, elapsed time and business cost are separate measures.
+**RouteForge ranked first for distance on this sample. PyVRP was close. VROOM finished fastest overall.** All four served every required stop in the main test. The routing logic in v0.8.1 matches the measured revision. The binary hash in the replay identifies the earlier benchmark build. Each case contributes equally, after averaging two runs. A lower gap means a shorter route set relative to the published best-known solution. The primary objective is total distance. Vehicle count, elapsed time and business cost are separate measures.
 
 ## Main result
 
@@ -56,7 +56,7 @@ These single runs use seed 1 where supported and are excluded from the main rank
 
 ## Per-case gap and fleet use
 
-The final column shows average active routes for RouteForge and PyVRP. A half route means the two runs used different vehicle counts. [Case averages](cases.csv) include all four fleet counts. [All individual runs](https://github.com/lord007tn/routeforge/releases/download/v0.8.0/runs.csv) include elapsed times, costs, seeds and hashes.
+The final column shows average active routes for RouteForge and PyVRP. A half route means the two runs used different vehicle counts. [Case averages](cases.csv) include all four fleet counts. [All individual runs](https://github.com/lord007tn/routeforge/releases/download/v0.8.1/runs.csv) include elapsed times, costs, seeds and hashes.
 
 ### Deliveries with time windows
 
@@ -102,8 +102,8 @@ The final column shows average active routes for RouteForge and PyVRP. A half ro
 
 ## Replay the results
 
-Download [replay.zip](https://github.com/lord007tn/routeforge/releases/download/v0.8.0/replay.zip)
-and [SHA256SUMS](https://github.com/lord007tn/routeforge/releases/download/v0.8.0/SHA256SUMS)
+Download [replay.zip](https://github.com/lord007tn/routeforge/releases/download/v0.8.1/replay.zip)
+and [SHA256SUMS](https://github.com/lord007tn/routeforge/releases/download/v0.8.1/SHA256SUMS)
 into an empty directory. Recheck the saved routes with Python 3.12 or newer.
 The audit runs offline with the standard library. Keep Python assertions enabled.
 

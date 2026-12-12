@@ -8,8 +8,8 @@ description = "Verified fleet-level projected contribution and bounded job selec
 
 [dependencies]
 routeforge = { path = "../../engines/routeforge-v3" }
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 
 [profile.release]
 lto = "thin"

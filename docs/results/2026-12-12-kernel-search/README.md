@@ -1,6 +1,6 @@
 # Fleet kernel search, 12 December 2026
 
-Commit `c559cbc` against the search changes listed under Unreleased in the
+Commit `c559cbc` against the search changes listed under 0.8.0 in the
 [changelog](../../../CHANGELOG.md). Same compiler (Rust 1.99.0) and release
 profile, one worker on one pinned CPU, one run at a time, order of the two
 builds alternating. Every plan passed `validate` of the older build. The host

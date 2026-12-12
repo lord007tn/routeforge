@@ -3,7 +3,15 @@
 All notable changes to the RouteForge engine (`engines/routeforge-v3`). Dates are
 UTC. Measured results live in [docs/results](docs/results/).
 
-## 0.8.0 — 2026-12-12
+## 0.8.1 — 2026-12-12
+
+Use this release for both the CLI and the Rust library. A fresh application
+could not resolve the withdrawn Serde 1.0.229 pinned by the 0.8.0 tag. The
+active crates now use compatible version ranges. Locked builds use Serde
+1.0.230. CI checks that a new application can resolve the engine independently
+of its lockfile.
+
+## 0.8.0 — 2026-12-12 (source tag, superseded by 0.8.1)
 
 The [four-solver comparison](docs/results/2026-12-12-head-to-head/README.md)
 records coverage, distance, fleet use and time for the solver in this release.

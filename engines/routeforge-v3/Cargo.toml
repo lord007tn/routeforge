@@ -1,6 +1,6 @@
 [package]
 name = "routeforge"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Feasibility-first rich vehicle routing with pickup/delivery, fuel, traffic and passenger policies"
@@ -10,10 +10,10 @@ keywords = ["vrp", "routing", "logistics", "optimization", "scheduling"]
 categories = ["algorithms", "command-line-utilities"]
 
 [dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
-rayon = "=1.12.0"
-sha2 = "=0.10.9"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+rayon = "1.12.0"
+sha2 = "0.10.9"
 
 [profile.release]
 lto = "thin"
