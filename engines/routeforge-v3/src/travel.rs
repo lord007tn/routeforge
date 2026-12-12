@@ -1,5 +1,5 @@
 use crate::model::*;
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 type DepartureKey = (usize, usize, u64, u64, u64);
 
@@ -26,13 +26,88 @@ pub struct Network<'a> {
     /// side by side (NaN marks a missing arc), and its transpose: one cache
     /// line per lookup instead of two nested rows, and contiguous rows for
     /// lookups towards a fixed destination. See `with_flat_matrix`.
-    flat: Option<Flat>,
+    flat: Option<Arc<Flat>>,
 }
 
 struct Flat {
     n: usize,
     rows: Vec<[f64; 2]>,
     columns: Vec<[f64; 2]>,
+}
+
+thread_local! {
+    static SHARED: RefCell<Option<SharedMatrix>> = const { RefCell::new(None) };
+}
+
+/// One flat matrix copy for several workers on the same problem, instead of
+/// one per worker (30.6 MiB each at 1,001 locations).
+#[derive(Clone)]
+pub(crate) struct SharedMatrix {
+    /// Address of the distances it was copied from. `scoped` is only called
+    /// while that problem is borrowed, so no other matrix can have it.
+    source: usize,
+    flat: Arc<Flat>,
+}
+
+impl SharedMatrix {
+    fn source(problem: &Problem) -> Option<usize> {
+        match &problem.travel {
+            TravelData::Matrix { distances_m, .. } => Some(distances_m.as_ptr() as usize),
+            _ => None,
+        }
+    }
+    pub(crate) fn of(problem: &Problem) -> Option<Self> {
+        Some(Self {
+            source: Self::source(problem)?,
+            flat: Flat::copy(problem)?,
+        })
+    }
+    /// Run `f` with `shared` used by `Network::with_flat_matrix` on this
+    /// thread for the same travel matrix.
+    pub(crate) fn scoped<T>(shared: Option<Self>, f: impl FnOnce() -> T) -> T {
+        let before = SHARED.with(|s| s.replace(shared));
+        let out = f();
+        SHARED.with(|s| *s.borrow_mut() = before);
+        out
+    }
+}
+
+impl Flat {
+    /// Flat copies of a complete matrix with at most `FLAT_MAX_LOCATIONS`
+    /// locations.
+    fn copy(problem: &Problem) -> Option<Arc<Flat>> {
+        let TravelData::Matrix {
+            distances_m,
+            durations_s,
+        } = &problem.travel
+        else {
+            return None;
+        };
+        let n = distances_m.len();
+        if n > Network::FLAT_MAX_LOCATIONS
+            || durations_s.len() != n
+            || !distances_m
+                .iter()
+                .chain(durations_s)
+                .all(|row| row.len() == n)
+        {
+            return None;
+        }
+        let mut rows = Vec::with_capacity(n * n);
+        for (d_row, t_row) in distances_m.iter().zip(durations_s) {
+            rows.extend(d_row.iter().zip(t_row).map(|pair| match pair {
+                (Some(d), Some(t)) => [*d, *t],
+                _ => [f64::NAN; 2],
+            }));
+        }
+        let mut columns = vec![[f64::NAN; 2]; n * n];
+        for from in 0..n {
+            for to in 0..n {
+                columns[to * n + from] = rows[from * n + to];
+            }
+        }
+        Some(Arc::new(Flat { n, rows, columns }))
+    }
 }
 
 impl<'a> Network<'a> {
@@ -84,35 +159,14 @@ impl<'a> Network<'a> {
     /// `FLAT_MAX_LOCATIONS` locations, for search loops dominated by lookups.
     pub fn with_flat_matrix(problem: &'a Problem) -> Self {
         let mut net = Self::new(problem);
-        if let TravelData::Matrix {
-            distances_m,
-            durations_s,
-        } = &problem.travel
-        {
-            let n = distances_m.len();
-            if n <= Self::FLAT_MAX_LOCATIONS
-                && durations_s.len() == n
-                && distances_m
-                    .iter()
-                    .chain(durations_s)
-                    .all(|row| row.len() == n)
-            {
-                let mut rows = Vec::with_capacity(n * n);
-                for (d_row, t_row) in distances_m.iter().zip(durations_s) {
-                    rows.extend(d_row.iter().zip(t_row).map(|pair| match pair {
-                        (Some(d), Some(t)) => [*d, *t],
-                        _ => [f64::NAN; 2],
-                    }));
-                }
-                let mut columns = vec![[f64::NAN; 2]; n * n];
-                for from in 0..n {
-                    for to in 0..n {
-                        columns[to * n + from] = rows[from * n + to];
-                    }
-                }
-                net.flat = Some(Flat { n, rows, columns });
-            }
-        }
+        let source = SharedMatrix::source(problem);
+        net.flat = SHARED
+            .with(|s| {
+                let shared = s.borrow();
+                let shared = shared.as_ref().filter(|x| Some(x.source) == source)?;
+                Some(shared.flat.clone())
+            })
+            .or_else(|| Flat::copy(problem));
         net
     }
     pub fn stations(&self, vehicle: usize) -> &[usize] {
@@ -336,5 +390,51 @@ impl<'a> Network<'a> {
             });
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn matrix(scale: f64) -> Problem {
+        let row = |a: usize| -> Vec<Option<f64>> {
+            (0..3)
+                .map(|b| (a != 2 || b != 0).then_some(scale * (3 * a + b) as f64))
+                .collect()
+        };
+        let rows: Vec<_> = (0..3).map(row).collect();
+        serde_json::from_value(serde_json::json!({
+            "locations":["a","b","c"],"resources":["load"],
+            "travel":{"kind":"matrix","distances_m":rows,"durations_s":rows},
+            "vehicles":[],"jobs":[],"config":{"time_limit_ms":100,"seed":1}}))
+        .unwrap()
+    }
+
+    /// The shared copy serves its own matrix only, in both directions, with
+    /// missing arcs, and ends with its scope.
+    #[test]
+    fn a_shared_matrix_serves_only_the_problem_it_was_copied_from() {
+        let (p, other) = (matrix(1.), matrix(2.));
+        let shared = SharedMatrix::of(&p).unwrap();
+        let copy = shared.flat.clone();
+        let uses = |q: &Problem| {
+            let net = Network::with_flat_matrix(q);
+            let plain = Network::new(q);
+            for a in 0..3 {
+                for b in 0..3 {
+                    assert_eq!(net.base(a, b), plain.base(a, b));
+                    assert_eq!(net.base_to(a, b), plain.base(a, b));
+                }
+            }
+            Arc::ptr_eq(net.flat.as_ref().unwrap(), &copy)
+        };
+        SharedMatrix::scoped(Some(shared), || {
+            assert!(uses(&p));
+            assert!(!uses(&other));
+            // A copied problem has a matrix of its own.
+            assert!(!uses(&p.clone()));
+        });
+        assert!(!uses(&p));
     }
 }

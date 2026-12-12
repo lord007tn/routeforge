@@ -34,6 +34,20 @@ Environment:
 |---|---|
 | `ROUTEFORGE_KERNEL` | Search path. Unset or `auto`: chosen per request. `1`: pure fleet kernel. `hybrid`: path-cover construction, then kernel search. `0`: scheduler path alone. |
 | `ROUTEFORGE_DIAGNOSTICS` | When set, search events are written to stderr as JSON lines. |
+| `ROUTEFORGE_TRIALS` | Comma-separated kernel steps that have no matched benchmark yet, all off by default (below). |
+
+| Trial | Step |
+|---|---|
+| `chain` | Local search also moves chains of up to three stops between routes, and one to three stops up to 64 positions within a route. Single deliveries and visits only. |
+| `pairs` | Jobs the local search leaves out, such as pickup-and-delivery pairs, relocate or change places as a whole: before and after the annealing and at each new best plan. |
+| `regret` | Recreate by regret, chosen against the usual orders by gain per second. |
+| `anneal` | Starting temperature from sampled uphill steps; up to three reheats from the best plan after a stall. |
+| `routes` | Every 200 iterations, try to close a sparse route or to split a long one onto an unused vehicle. |
+| `order` | A replan with a reassignment price also pays a quarter of it per changed successor. |
+| `pool` | On several hybrid workers, the last twentieth of the budget combines their routes and repairs missing jobs with other workers' routes. |
+
+Every trial step is kept only after the full replay of the routes it changes,
+and the published plan passes the same verification.
 
 Other `ROUTEFORGE_*` variables read by the kernel (`PARTITION_MIN_JOBS`,
 `NEAR_INDEX`, `GRANULAR`, `SWAPSTAR`, `WITHIN`, `LS`, `KERNEL_SEARCH`,

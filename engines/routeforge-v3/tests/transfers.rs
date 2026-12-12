@@ -373,3 +373,28 @@ fn verified_coupled_seed_is_a_floor_and_old_statistics_are_not_reused() {
     assert!(s.statistics.iterations <= 4);
     assert_ne!(s.statistics.candidate_evaluations, 987654);
 }
+
+/// The sender's shortest route makes a late visit before the handover, which
+/// is then too late for the receiver. Only the other order serves everything.
+#[test]
+fn a_handover_is_also_tried_before_the_observed_service_times() {
+    let mut p = problem();
+    p.locations.push("late".into());
+    p.travel = serde_json::from_value(json!({"kind":"synthetic_euclidean","speed_mps":1.,
+        "coordinates_m":[[0.,0.],[1.,0.],[4.,3.],[4.,6.],[1.3,0.3]]}))
+    .unwrap();
+    p.jobs.push(
+        serde_json::from_value(
+            json!({"id":"late","allowed_vehicle_ids":["first"],"activities":[
+            {"id":"visit","kind":"visit","load_change":[0.],"places":[{"location":4,
+             "service_s":0.,"windows":[{"start_s":40.,"end_s":60.}]}]}]}),
+        )
+        .unwrap(),
+    );
+    p.jobs[0].allowed_vehicle_ids = Some(vec!["first".into()]);
+    p.jobs[1].activities[1].places[0].windows[0].end_s = 30.;
+    p.validate().unwrap();
+    let s = solve(&p).unwrap();
+    verify(&p, &s).unwrap();
+    assert!(s.unassigned.is_empty(), "{:?}", s.unassigned);
+}

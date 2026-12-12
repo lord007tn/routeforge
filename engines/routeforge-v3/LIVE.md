@@ -110,7 +110,8 @@ outranks coverage: required work first, then unassigned priority and count.
 Jobs whose previous vehicle is gone, unavailable or no longer eligible move
 freely. The order of stops on a vehicle is not priced; `changed_successors`
 still reports it. Interchangeable vehicles count as different vehicles. The
-scheduler path (`ROUTEFORGE_KERNEL=0`) does not apply the price.
+search of the scheduler path (`ROUTEFORGE_KERNEL=0`) does not apply the price;
+the choice between its workers, components and transfer rounds does.
 [Measured effect](../../docs/results/0.7.0/README.md).
 
 Commands execute sequentially under a single owner. A host supplies durable

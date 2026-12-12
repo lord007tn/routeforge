@@ -14,6 +14,11 @@ use super::{State, empty_route};
 use crate::{drivers::DriverContext, model::*, schedule::schedule, travel::Network};
 use std::{sync::Arc, time::Instant};
 
+#[path = "kernel_moves.rs"]
+mod moves;
+pub(super) use moves::Trials;
+use moves::{Arms, Cooling, Touched};
+
 const MAXD: usize = 4;
 const NONE: u32 = u32::MAX;
 /// Empty vehicles tried when no position on a used route takes a job.
@@ -344,6 +349,7 @@ struct Ctx<'a> {
     home: Vec<u32>,
     stay: f64,
     away: Vec<f64>,
+    order: Option<Order>,
     /// `candidates` tries every combination of permitted places (up to
     /// `PLACE_COMBOS`) instead of the cheapest place per activity.
     wide: bool,
@@ -393,6 +399,37 @@ pub(super) struct Stay {
     pub price: f64,
     /// Per job, its vehicle in the previous plan; `u32::MAX` without one.
     pub home: Arc<[u32]>,
+    /// The order of stops, when changing it has a price too (trial `order`).
+    pub order: Option<Order>,
+}
+
+/// An activity as job and activity index.
+pub(super) type ActivityRef = (u32, u16);
+/// The successor of a route's last stop.
+pub(super) const ROUTE_END: ActivityRef = (NONE, 0);
+
+/// Each activity's successor in the previous plan, and the price of serving
+/// it before another one.
+#[derive(Clone)]
+pub(super) struct Order {
+    pub price: f64,
+    /// By job and activity; activities without a comparable successor are
+    /// absent.
+    pub next: Arc<std::collections::HashMap<ActivityRef, ActivityRef>>,
+}
+
+impl Order {
+    fn cost(&self, stops: impl Iterator<Item = ActivityRef>) -> f64 {
+        let mut changed = 0usize;
+        let mut previous: Option<ActivityRef> = None;
+        for stop in stops.chain([ROUTE_END]) {
+            if let Some(before) = previous {
+                changed += usize::from(self.next.get(&before).is_some_and(|x| *x != stop));
+            }
+            previous = Some(stop);
+        }
+        self.price * changed as f64
+    }
 }
 
 impl Stay {
@@ -434,12 +471,38 @@ impl Stay {
             })
             .count();
         self.price * moved as f64
+            + self.order.as_ref().map_or(0., |order| {
+                order.cost(
+                    route
+                        .stops
+                        .iter()
+                        .map(|s| (s.job as u32, s.activity as u16)),
+                )
+            })
     }
     /// The same preference for a derived problem that keeps `jobs` and
     /// `vehicles` (ascending) of this one, in that order.
     pub(super) fn restricted(&self, jobs: &[usize], vehicles: &[usize]) -> Stay {
+        let local = |(j, a): ActivityRef| {
+            jobs.binary_search(&(j as usize))
+                .ok()
+                .map(|x| (x as u32, a))
+        };
         Stay {
             price: self.price,
+            order: self.order.as_ref().map(|order| Order {
+                price: order.price,
+                next: Arc::new(
+                    order
+                        .next
+                        .iter()
+                        .filter_map(|(&from, &to)| {
+                            let to = if to == ROUTE_END { Some(to) } else { local(to) };
+                            Some((local(from)?, to?))
+                        })
+                        .collect(),
+                ),
+            }),
             home: jobs
                 .iter()
                 .map(|&j| match self.home[j] {
@@ -891,22 +954,30 @@ impl<'a> Ctx<'a> {
             home: Vec::new(),
             stay: 0.,
             away: Vec::new(),
+            order: None,
             wide: false,
         }
     }
 
-    /// Search price of the jobs on `seq` that left their previous vehicle.
+    /// Search price of the jobs on `seq` that left their previous vehicle,
+    /// and of changed successors.
     fn away(&self, v: usize, seq: &[Stop]) -> f64 {
         if self.away.is_empty() {
             return 0.;
         }
-        seq.iter()
+        let order = self.order.as_ref().map_or(0., |order| {
+            let stops = self.vehs[v].locked.iter().chain(seq);
+            order.cost(stops.map(|s| (s.job, s.act)))
+        });
+        let moved: f64 = seq
+            .iter()
             .filter(|s| {
                 let home = self.home[s.job as usize];
                 home != NONE && home != v as u32
             })
             .map(|s| self.away[s.job as usize])
-            .sum()
+            .sum();
+        moved + order
     }
 
     /// Lower-bound travel time used only for discarding positions.
@@ -3253,6 +3324,7 @@ struct Search<'a> {
     /// When the caller wants the published plan (`solve`); the final descent
     /// may use a little of the time between the search deadline and this.
     publish_by: Instant,
+    trials: Trials,
 }
 
 /// Cells over the first and the last activity of every job, at their first
@@ -3379,6 +3451,15 @@ enum Move {
         ku: usize,
         kw: usize,
     },
+    /// Move `len` consecutive stops from `u` on next to `w`, before or after
+    /// it, on the same or another route (trial `chain`).
+    Chain {
+        u: usize,
+        w: usize,
+        len: usize,
+        after: bool,
+        reversed: bool,
+    },
 }
 
 impl Move {
@@ -3388,7 +3469,8 @@ impl Move {
             | Move::Swap { u, w }
             | Move::Tails { u, w }
             | Move::Within { u, w, .. }
-            | Move::SwapStar { u, w, .. } => (u, w),
+            | Move::SwapStar { u, w, .. }
+            | Move::Chain { u, w, .. } => (u, w),
         }
     }
 }
@@ -4349,6 +4431,9 @@ impl<'a> Search<'a> {
             self.ls_moves += 1;
             return true;
         }
+        if let Move::Chain { .. } = mv {
+            return self.apply_chain(mv, touched);
+        }
         for v in [a, b] {
             if !touched.iter().any(|t| t.0 == v) {
                 touched.push((v, self.plan.routes[v].clone(), self.plan.costs[v]));
@@ -4380,7 +4465,7 @@ impl<'a> Search<'a> {
                 self.plan.routes[a].insert(kw - usize::from(kw > pu), y);
                 self.plan.routes[b].insert(ku - usize::from(ku > pw), x);
             }
-            Move::Within { .. } => unreachable!("applied above"),
+            Move::Within { .. } | Move::Chain { .. } => unreachable!("applied above"),
         }
         let ok = self.refresh(a) && self.refresh(b);
         if !ok || self.plan.costs[a] + self.plan.costs[b] > old - 1e-7 {
@@ -4435,7 +4520,11 @@ impl<'a> Search<'a> {
             if budget == 0 {
                 break;
             }
-            let Some((_, mv)) = self.best_move(u) else {
+            let mut found = self.best_move(u);
+            if found.is_none() && self.trials.chain {
+                found = self.best_chain(u);
+            }
+            let Some((_, mv)) = found else {
                 continue;
             };
             budget -= 1;
@@ -5786,6 +5875,11 @@ impl<'a> Search<'a> {
         }
         // Start from a local optimum of the constructed plan.
         self.polish_all(deadline);
+        if self.trials.pairs {
+            // At most a tenth of the budget before the annealing starts.
+            let end = started + deadline.saturating_duration_since(started) / 10;
+            self.polish_whole_all(end);
+        }
         let assigned = self
             .plan
             .owner
@@ -5811,6 +5905,8 @@ impl<'a> Search<'a> {
         // reads the whole fleet per iteration. Acceptance compares coverage
         // first and costs only at equal coverage, so no unassigned penalty
         // enters the cost comparison (any such term would cancel).
+        let mut cooling = Cooling::new(t0, tf, self.trials.anneal);
+        let mut arms = Arms::default();
         let mut current_unassigned = self.unassigned();
         let mut current_cover = self.cover(&current_unassigned);
         let mut current_cost = self.total_cost();
@@ -5826,7 +5922,7 @@ impl<'a> Search<'a> {
         let mut iterations = 0usize;
         let mut accepted = 0usize;
         let mut improvements = 0usize;
-        let mut touched: Vec<(usize, Vec<Stop>, f64)> = Vec::new();
+        let mut touched = Touched::new();
         let mut scores: Vec<(f64, usize)> = Vec::with_capacity(n_jobs);
         let max_iterations = self.ctx.p.config.max_iterations;
         // Recreate keys: demand relative to the largest capacity, and distance
@@ -5862,15 +5958,26 @@ impl<'a> Search<'a> {
                 break;
             }
             iterations += 1;
-            if iterations % 2000 == 0
+            let progress = now.duration_since(started).as_secs_f64() / total;
+            let insert_tails = iterations % 2000 == 0
                 && !current_unassigned.is_empty()
-                && current_unassigned.len() <= 50
-            {
-                for u in current_unassigned.clone() {
-                    if Instant::now() >= deadline {
-                        break;
+                && current_unassigned.len() <= 50;
+            let resize = self.trials.routes && iterations % 200 == 0;
+            let reheat = cooling.reheat(progress);
+            if insert_tails || resize || reheat {
+                if reheat {
+                    self.load_routes(best_routes.clone());
+                }
+                if insert_tails {
+                    for u in self.unassigned() {
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+                        self.tail_swap_insert(u, deadline);
                     }
-                    self.tail_swap_insert(u, deadline);
+                }
+                if resize {
+                    self.change_fleet(&mut Touched::new());
                 }
                 current_unassigned = self.unassigned();
                 current_cover = self.cover(&current_unassigned);
@@ -5885,6 +5992,7 @@ impl<'a> Search<'a> {
                     }
                     stale = false;
                     improvements += 1;
+                    cooling.improved(progress);
                 }
             }
             if iterations % 256 == 1 {
@@ -5895,8 +6003,7 @@ impl<'a> Search<'a> {
                     self.plan.owner.iter().filter(|o| **o != NONE).count(),
                 );
             }
-            let progress = now.duration_since(started).as_secs_f64() / total;
-            let temperature = t0 * (tf / t0).powf(progress.min(1.));
+            let temperature = cooling.temperature(progress);
             // Seed: an unassigned obligation most of the time.
             let seed = if !current_unassigned.is_empty() && self.rand() % 10 < 7 {
                 current_unassigned[(self.rand() as usize) % current_unassigned.len()]
@@ -5960,6 +6067,15 @@ impl<'a> Search<'a> {
                 8 | 9 => bank.sort_by(|&a, &b| depot[b].total_cmp(&depot[a])),
                 _ => bank.sort_by(|&a, &b| depot[a].total_cmp(&depot[b])),
             }
+            let arm = if self.trials.regret {
+                let random = self.rand();
+                arms.choose(!current_unassigned.is_empty(), random)
+            } else {
+                0
+            };
+            if arm == 1 {
+                self.recreate_by_regret(&bank, None, &mut touched);
+            }
             self.blink = 10;
             for &x in &bank {
                 if self.plan.owner[x] != NONE {
@@ -6004,12 +6120,39 @@ impl<'a> Search<'a> {
                 }
             }
             new_unassigned.extend(extra);
-            let cost = touched.iter().fold(current_cost, |sum, (v, _, old)| {
-                sum + self.plan.costs[*v] - old
-            });
+            let new_cover = self.cover(&new_unassigned);
+            let changed_cost = |s: &Self, touched: &Touched| {
+                touched.iter().fold(current_cost, |sum, (v, _, old)| {
+                    sum + s.plan.costs[*v] - old
+                })
+            };
+            let mut cost = changed_cost(self, &touched);
+            if self.trials.pairs && better(&(new_cover, cost), &best_key) {
+                // A new best plan: descend further with whole jobs around the
+                // change. Coverage stays as it is.
+                let seeds: Vec<usize> = bank.clone();
+                if self.polish_whole(&seeds, &mut touched, deadline) {
+                    cost = changed_cost(self, &touched);
+                }
+            }
+            if self.trials.regret {
+                let missing = !current_unassigned.is_empty();
+                let gain = if new_cover < current_cover {
+                    1. + current_unassigned
+                        .len()
+                        .saturating_sub(new_unassigned.len()) as f64
+                } else if new_cover == current_cover {
+                    (current_cost - cost).max(0.) / avg
+                } else {
+                    0.
+                };
+                arms.record(missing, arm, gain, now.elapsed().as_secs_f64());
+            }
+            if new_cover == current_cover {
+                cooling.observe(cost - current_cost);
+            }
             let threshold =
                 -temperature * (((self.rand() >> 11) as f64 + 1.) / (1u64 << 53) as f64).ln();
-            let new_cover = self.cover(&new_unassigned);
             let accept = new_cover < current_cover
                 || (new_cover == current_cover && cost < current_cost + threshold);
             if accept {
@@ -6043,23 +6186,10 @@ impl<'a> Search<'a> {
                         is_changed[v] = false;
                     }
                     improvements += 1;
+                    cooling.improved(progress);
                 }
             } else {
-                // Roll back every touched route and its ownership.
-                for (v, stops, _) in &touched {
-                    for s in &self.plan.routes[*v] {
-                        self.plan.owner[s.job as usize] = NONE;
-                    }
-                    self.plan.routes[*v] = stops.clone();
-                }
-                for (v, stops, cost) in &touched {
-                    for s in stops {
-                        self.plan.owner[s.job as usize] = *v as u32;
-                    }
-                    let ok = self.refresh(*v);
-                    debug_assert!(ok);
-                    self.plan.costs[*v] = *cost;
-                }
+                self.rollback(&touched);
             }
         }
         // Publish the best state found.
@@ -6079,6 +6209,9 @@ impl<'a> Search<'a> {
         self.swap_star = swap_star.max(10);
         self.polish_all(polish_end);
         self.swap_star = swap_star;
+        if self.trials.pairs {
+            self.polish_whole_all(polish_end);
+        }
         if self.diag {
             eprintln!(
                 "{}",
@@ -6091,8 +6224,10 @@ impl<'a> Search<'a> {
         iterations
     }
 
-    /// Diagnostic: compare screened candidates with exhaustive exact replay
-    /// for unassigned jobs. Reports screen misses; changes no state.
+    /// Diagnostic: compare the insertion search with exact replay at every
+    /// position, in the kernel's insertion orders and at first places, for
+    /// unassigned jobs. Other orders and places are not covered, so no
+    /// feasible position here proves nothing. Changes no state.
     fn audit_screen(&mut self, limit: usize) {
         let jobs: Vec<usize> = self.unassigned().into_iter().take(limit).collect();
         let mut screened_feasible = 0;
@@ -6163,8 +6298,8 @@ impl<'a> Search<'a> {
         eprintln!(
             "{}",
             serde_json::json!({"event":"fleet_kernel_audit","checked":jobs.len(),
-                "screened_feasible":screened_feasible,"exhaustive_feasible":brute_feasible,
-                "exhaustive_feasible_routes":brute_routes,"screen_miss_examples":examples})
+                "screened_feasible":screened_feasible,"every_position_feasible":brute_feasible,
+                "every_position_feasible_routes":brute_routes,"screen_miss_examples":examples})
         );
     }
 
@@ -6603,6 +6738,7 @@ fn prepare<'a>(
                 if member[home as usize] { home } else { NONE }
             })
             .collect();
+        ctx.order = stay.order.clone();
         ctx.stay = stay.price;
         ctx.away = ctx
             .jobs
@@ -6721,6 +6857,7 @@ fn prepare<'a>(
         seen_stamp: 0,
         warm: incumbent.is_some() && WARM_START.with(|w| w.get()),
         publish_by: Instant::now(),
+        trials: Trials::current(),
         exhaustive: EXHAUSTIVE_VEHICLES,
     };
     search.index_neighbourhoods();
@@ -7295,7 +7432,12 @@ mod tests {
     /// carries one passenger (alternating groups, a ride limit) and needs a
     /// minibus, the others carry cargo and need a truck. With `own_depots`
     /// every vehicle starts at its own location, so no two are interchangeable.
-    fn planar_fleet(jobs: usize, vehicles: usize, own_depots: bool, iterations: usize) -> Problem {
+    pub(super) fn planar_fleet(
+        jobs: usize,
+        vehicles: usize,
+        own_depots: bool,
+        iterations: usize,
+    ) -> Problem {
         let mut rng = 20261113u64;
         let mut next = move || {
             rng ^= rng << 13;
@@ -7368,7 +7510,7 @@ mod tests {
 
     /// Every job is on exactly one route, routes replay, and the plan passes
     /// the independent verifier.
-    fn assert_consistent(search: &mut Search<'_>) {
+    pub(super) fn assert_consistent(search: &mut Search<'_>) {
         let p = search.ctx.p;
         let mut owner = vec![NONE; p.jobs.len()];
         for (v, route) in search.plan.routes.iter().enumerate() {
@@ -7773,6 +7915,7 @@ mod tests {
         // another vehicle than before and the plan's cost without the price.
         let run = |price: f64| {
             let stay = (price > 0.).then(|| Stay {
+                order: None,
                 price,
                 home: home.clone(),
             });

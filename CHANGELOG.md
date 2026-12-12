@@ -3,6 +3,44 @@
 All notable changes to the RouteForge engine (`engines/routeforge-v3`). Dates are
 UTC. Measured results live in [docs/results](docs/results/).
 
+## Unreleased
+
+No effect on solution quality or speed has been measured yet on matched
+inputs, budgets and CPUs.
+
+### Coverage
+
+- Block matching, ejection repair and every saved best plan of the fleet
+  kernel use the plan order: missing protected jobs, then missing priority,
+  missing count and cost. A repair step could trade one required job for two
+  optional ones and discard a dispatchable plan. Ejection repair still never
+  trades one protected job for another on priority.
+- A required job whose activities have alternative places is tried with the
+  places chosen jointly (up to 64 combinations) when the cheapest place per
+  activity does not fit.
+- Jobs with explicit `precedence` are also inserted in up to 24 further orders
+  of their activities. The scheduler path's insertion beam no longer fills
+  with copies of one sequence.
+- A transfer still missing after the first retry is retried once at the
+  earliest time both sides can reach, not only after the observed service
+  times.
+- Fleet business: the selection portfolio contains each contract alone and
+  pairs of contracts, and every combination when `max_candidates` allows.
+
+### Search
+
+- Each seed starts its own random stream; neighbouring seeds such as 2 and 3
+  used to share one. Plans for a given seed differ from 0.7.0.
+- Workers, recombined components and transfer rounds are compared with the
+  replan price, as the searches themselves are, and workers inherit the
+  transfer pairs of their caller.
+- SWAP* tries the nearest neighbours first. Block matching checks the clock
+  inside its loops, and the final descent ends with the caller's budget.
+- Workers share one flat copy of a travel matrix instead of one each (30.6 MiB
+  per copy at 1,001 locations).
+- Seven steps are available for trial and off by default: see
+  `ROUTEFORGE_TRIALS` in the [engine README](engines/routeforge-v3/README.md).
+
 ## 0.7.0 — 2026-11-16
 
 Measured on matched inputs, budgets and CPUs against the build of the

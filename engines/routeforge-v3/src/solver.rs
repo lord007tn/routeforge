@@ -1,7 +1,7 @@
 use crate::{
     model::*,
     schedule::{compatible, place_compatible, schedule},
-    travel::Network,
+    travel::{Network, SharedMatrix},
 };
 use rayon::prelude::*;
 use std::{
@@ -21,6 +21,8 @@ mod decomposition;
 #[path = "fleet_kernel.rs"]
 mod fleet_kernel;
 pub use fleet_kernel::RouteTimer;
+#[path = "worker_recombination.rs"]
+mod worker_recombination;
 
 #[derive(Clone)]
 struct State {
@@ -3444,6 +3446,33 @@ fn solve_preferring(
 /// than without a price, at 0.1 at most 0.4% more.
 const REASSIGNMENT_SHARE: f64 = 0.1;
 
+/// Price of a changed successor relative to that of a reassigned job (trial
+/// `order`). Not measured yet.
+const ORDER_SHARE: f64 = 0.25;
+
+/// One in this many parts of the budget is kept back from the workers to
+/// combine their routes (trial `pool`).
+const RECOMBINATION_PART: u32 = 20;
+
+/// Every activity of `plan` with the one its vehicle serves next.
+fn successors(
+    plan: &Solution,
+) -> HashMap<fleet_kernel::ActivityRef, fleet_kernel::ActivityRef> {
+    let activity = |s: &StopRef| (s.job as u32, s.activity as u16);
+    plan.routes
+        .iter()
+        .flat_map(|route| {
+            let next = route
+                .stops
+                .iter()
+                .skip(1)
+                .map(activity)
+                .chain([fleet_kernel::ROUTE_END]);
+            route.stops.iter().map(activity).zip(next)
+        })
+        .collect()
+}
+
 /// The caller's previous plan as a preference: every job's vehicle there and
 /// the price of serving it elsewhere. Without a price in the request, the
 /// price is `default_share` of the plan's mean remaining cost per job, or
@@ -3488,6 +3517,12 @@ fn stay_preference(
         .reassignment_cost
         .unwrap_or(default_share.unwrap_or(0.) * remaining_cost / jobs.max(1) as f64);
     (jobs > 0 && price.is_finite() && price > 0.).then(|| fleet_kernel::Stay {
+        order: fleet_kernel::Trials::current()
+            .order
+            .then(|| fleet_kernel::Order {
+                price: ORDER_SHARE * price,
+                next: std::sync::Arc::new(successors(seed)),
+            }),
         price,
         home: home.into(),
     })
@@ -3687,24 +3722,45 @@ pub(crate) fn solve_uncoupled(
             .build()
             .map_err(|e| vec![e.to_string()])?;
         let context = CallerContext::capture();
-        pool.install(|| {
+        // Every worker's kernel reads one copy of the travel matrix.
+        let matrix = fleet_kernel::mode(p)
+            .filter(|_| fleet_kernel::supported(p))
+            .and_then(|_| SharedMatrix::of(p));
+        let recombine = fleet_kernel::Trials::current().pool;
+        let search_deadline = if recombine {
+            deadline
+                .checked_sub(Duration::from_millis(p.config.time_limit_ms) / RECOMBINATION_PART)
+                .unwrap_or(deadline)
+        } else {
+            deadline
+        };
+        let mut results = pool.install(|| {
             (0..workers)
                 .into_par_iter()
                 .map(|i| {
-                    context.run(|| {
+                    let search = || {
                         worker(
                             p,
                             &eligible,
-                            deadline,
+                            search_deadline,
                             p.config
                                 .seed
                                 .wrapping_add((i as u64).wrapping_mul(0x9e3779b97f4a7c15)),
                             incumbent.as_ref(),
                         )
-                    })
+                    };
+                    context.run(|| SharedMatrix::scoped(matrix.clone(), search))
                 })
                 .collect::<Vec<_>>()
-        })
+        });
+        if recombine {
+            let states: Vec<&State> = results.iter().map(|r| &r.0).collect();
+            let combined = SharedMatrix::scoped(matrix, || {
+                worker_recombination::recombine(p, &eligible, &states, stay.as_ref(), deadline)
+            });
+            results.extend(combined);
+        }
+        results
     };
     let search_elapsed = start.elapsed().as_millis();
     let iterations = results.iter().map(|r| r.1).sum();
@@ -4114,6 +4170,7 @@ mod component_tests {
     fn pool_workers_see_their_callers_replan_preference_and_transfer_pairs() {
         let pairs = vec![("farm-hub".to_string(), "hub-shop".to_string())];
         let stay = fleet_kernel::Stay {
+            order: None,
             price: 7.,
             home: Arc::from(vec![1u32]),
         };
@@ -4176,6 +4233,7 @@ mod component_tests {
         };
         swapped.routes[0].objective_cost -= 1.;
         let stay = fleet_kernel::Stay {
+            order: None,
             price: 5.,
             home: Arc::from(vec![0u32, 1, 2]),
         };

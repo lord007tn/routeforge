@@ -756,6 +756,34 @@ fn accumulate(total: &mut Statistics, part: &Statistics) {
     total.workers = total.workers.max(part.workers);
 }
 
+/// The time some compatible vehicle reaches activity `activity` of `job`
+/// driving from its start through the job's earlier activities only; infinite
+/// when none can.
+fn earliest_service(p: &Problem, net: &Network<'_>, job: usize, activity: usize) -> f64 {
+    p.vehicles
+        .iter()
+        .filter(|v| crate::schedule::compatible(p, v, &p.jobs[job]))
+        .filter_map(|v| {
+            let (mut at, mut time) = (v.start, v.shift.start_s);
+            for (i, a) in p.jobs[job].activities[..=activity].iter().enumerate() {
+                let place = a.places.first()?;
+                let arrival = time + net.base(at, place.location)?.1;
+                let start = place
+                    .windows
+                    .iter()
+                    .filter(|w| arrival <= w.end_s + EPS)
+                    .map(|w| arrival.max(w.start_s))
+                    .min_by(f64::total_cmp)?;
+                if i == activity {
+                    return Some(start);
+                }
+                (at, time) = (place.location, start + place.service_s);
+            }
+            None
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
 fn fixed_rendezvous_times(p: &Problem) -> bool {
     !p.transfers.is_empty()
         && p.transfers.iter().all(|t| {
@@ -888,6 +916,7 @@ fn solve_coordinated(p: &Problem, seed: Option<&Solution>) -> Result<Solution, V
             best = Some(candidate);
         }
     }
+    let net = Network::new(p);
     let mut attempts = 1;
     let mut failed_attempt = false;
     while attempts < attempt_limit
@@ -898,15 +927,31 @@ fn solve_coordinated(p: &Problem, seed: Option<&Solution>) -> Result<Solution, V
     {
         let mut next = p.clone();
         next.transfers.clear();
+        // The observed service times are those of two separately built routes:
+        // another order of the stops may meet earlier. When the first retry
+        // left a transfer unserved, the second takes the earliest time
+        // both sides can reach.
+        let earliest = attempts == 2
+            && best.as_ref().is_none_or(|s| {
+                s.unassigned.iter().any(|u| {
+                    p.transfers
+                        .iter()
+                        .any(|t| t.from_job_id == u.job_id || t.to_job_id == u.job_id)
+                })
+            });
         let mut possible = true;
         for t in &p.transfers {
             let (fj, fa, _) = endpoint(p, &t.from_job_id, &t.from_activity_id).unwrap();
             let (tj, ta, _) = endpoint(p, &t.to_job_id, &t.to_activity_id).unwrap();
             let send = served(&raw, &t.from_job_id, &t.from_activity_id);
             let receive = served(&raw, &t.to_job_id, &t.to_activity_id);
-            let floor = send
-                .map_or(0., |(_, v)| v.service_start_s)
-                .max(receive.map_or(0., |(_, v)| v.service_start_s));
+            let floor = if earliest {
+                // The window may open long before any vehicle can be there.
+                earliest_service(p, &net, fj, fa).max(earliest_service(p, &net, tj, ta))
+            } else {
+                send.map_or(0., |(_, v)| v.service_start_s)
+                    .max(receive.map_or(0., |(_, v)| v.service_start_s))
+            };
             let a = &p.jobs[fj].activities[fa].places[0];
             let b = &p.jobs[tj].activities[ta].places[0];
             let rendezvous = a

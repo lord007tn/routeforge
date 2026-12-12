@@ -113,7 +113,7 @@ An `all_or_nothing` contract receives its revenue **once** if every piece's enti
 
 ## Search budget and result interpretation
 
-`max_candidates` is between 2 and 128. The deterministic portfolio starts with protected jobs alone and all jobs. It then considers revenue-ordered cumulative contract selections and selections omitting contracts, deduplicated and bounded by the limit. It does not enumerate all subsets or estimate every contract's marginal cost before routing.
+`max_candidates` is between 2 and 128. The portfolio is deterministic. Its bundles are the contracts with optional jobs and each optional job without a contract. When every combination of bundles fits `max_candidates`, all are tried. Otherwise it takes, in this order until the limit: protected jobs alone, all jobs, revenue-ordered cumulative selections, each bundle alone, all but one bundle, and pairs of bundles. It does not estimate a contract's marginal cost before routing.
 
 One cooperative wall deadline includes validation, portfolio generation, candidate routing, restoration and replay. Routing receives part of the remaining budget. A candidate finishing after the shared deadline is excluded. There is no operating-system process preemption: an underlying operation can overrun, and `within_budget` reports that fact. This field covers library computation up to result construction, not JSON output, CLI startup or host transport time.
 

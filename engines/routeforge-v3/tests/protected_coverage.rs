@@ -192,10 +192,13 @@ fn interleaved_jobs_remain_complete() {
     assert!(s.unassigned.is_empty());
 }
 
+/// A position on the line and its window.
+type Spot = (f64, [f64; 2]);
+
 /// One job's activities on a line at unit speed, for `oracle` and the request.
 struct TinyJob {
     /// Per activity: load change and its places (position, window).
-    acts: Vec<(f64, Vec<(f64, [f64; 2])>)>,
+    acts: Vec<(f64, Vec<Spot>)>,
     precedence: Option<Vec<[usize; 2]>>,
 }
 
@@ -207,10 +210,7 @@ fn oracle(job: &TinyJob, cap: f64, end: f64) -> bool {
         edges: &[[usize; 2]],
         cap: f64,
         end: f64,
-        done: u32,
-        at: f64,
-        t: f64,
-        load: f64,
+        (done, at, t, load): (u32, f64, f64, f64),
     ) -> bool {
         let n = job.acts.len();
         if done == (1 << n) - 1 {
@@ -228,7 +228,7 @@ fn oracle(job: &TinyJob, cap: f64, end: f64) -> bool {
             for &(x, [open, close]) in places {
                 let start = (t + (x - at).abs()).max(open);
                 if start <= close + 1e-9
-                    && visit(job, edges, cap, end, done | 1 << a, x, start, load)
+                    && visit(job, edges, cap, end, (done | 1 << a, x, start, load))
                 {
                     return true;
                 }
@@ -247,7 +247,7 @@ fn oracle(job: &TinyJob, cap: f64, end: f64) -> bool {
             })
             .collect()
     });
-    visit(job, &edges, cap, end, 0, 0., 0., 0.)
+    visit(job, &edges, cap, end, (0, 0., 0., 0.))
 }
 
 struct Lcg(u64);
@@ -326,12 +326,19 @@ fn every_order_and_place_choice_of_one_required_job_is_reachable() {
         let s = solve(&p).unwrap();
         verify(&p, &s).unwrap();
         let served = s.unassigned.is_empty();
-        assert!(expected || !served, "case {case}: served although infeasible");
+        assert!(
+            expected || !served,
+            "case {case}: served although infeasible"
+        );
         feasible += usize::from(expected);
         if expected && !served {
             missed.push(case);
         }
     }
     assert!(feasible >= 60, "only {feasible} feasible cases");
-    assert!(missed.is_empty(), "{} of {feasible} missed: {missed:?}", missed.len());
+    assert!(
+        missed.is_empty(),
+        "{} of {feasible} missed: {missed:?}",
+        missed.len()
+    );
 }
