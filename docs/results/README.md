@@ -5,6 +5,7 @@ hardware, what was verified and what the numbers do not show.
 
 | Folder | Contents |
 |---|---|
+| [2026-12-12-kernel-search](2026-12-12-kernel-search/README.md) | Fleet kernel search and missing roads against `c559cbc` |
 | [0.7.0](0.7.0/README.md) | Plan stability in replans, travel-matrix fleets, planar ladder and time limits |
 | [2026-11-13-search](2026-11-13-search/README.md) | Indexed search from 1,000 to one million stops, event replanning |
 | [2026-10-29-million](2026-10-29-million/README.md) | Cold planning through one million stops, vehicles and routes |

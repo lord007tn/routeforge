@@ -18,7 +18,7 @@ request ─▶ validate ─▶ eligibility ─▶ decompose / partition ─▶ c
 | Model and validation | `model`, `drivers`, `cargo`, `cargo_exposure`, `transfers` | Typed request with `deny_unknown_fields`; every rule validated before search |
 | Travel | `travel` | Directed matrices or planar coordinates; time-dependent multipliers integrated along each leg (FIFO), road closures, fuel per leg |
 | Exact route timing | `schedule` | Beam scheduler for one route: windows, waits, driver calendars and handovers, refuelling station choices, rest rules, ride and cargo-age limits |
-| Fleet kernel | `fleet_kernel` | Allocation-free route replay (about 1 µs per route; a lean replay for plain routes) with native fuel, places, rest rules, rest areas and multi-trip reloads; construction, string-removal ruin and recreate with simulated annealing, a granular local search after every recreate (relocate, swap, 2-opt*, relocation within routes; SWAP* on the final plan), ejection repair |
+| Fleet kernel | `fleet_kernel` | Allocation-free route replay (about 1 µs per route; a lean replay for plain routes) with native fuel, places, rest rules, rest areas and multi-trip reloads; construction, string-removal ruin and recreate with simulated annealing, a granular local search after every recreate (relocate, swap, 2-opt*, relocation within routes; SWAP* and chains of two or three stops on the final plan), insertion of several linked jobs at once where the travel matrix has no road between some places, ejection repair |
 | Scheduler-path search | `solver`, `coverage_backbone`, `component_rebuild`, `pickup_matching`, `rich_descent`, ... | Path-cover construction, insertion repair and ALNS on top of the exact scheduler |
 | Specialised backends | `static_search`, `split_population`, `penalized_population`, `dynamic_memetic`, `road_memetic`, `localized_cvrp`, `route_pool`, `savings`, `exact` | Faster methods for restricted static profiles; each declines any problem with advanced constraints |
 | Scale | `decomposition`, `spatial` | Independent components in parallel; spatial partitions with moved borders (requests that search: from 2,000 jobs on planar travel and on a travel matrix whose fleet has slack; otherwise from 60,000); an index over job anchors and route stops (a bucket grid on planar travel; ranked neighbour locations on a travel matrix with more than 300 vehicles) so the kernel finds related jobs and nearby routes without reading the whole fleet |
@@ -57,7 +57,7 @@ verifier accepts it.
 ## Determinism and budgets
 
 Searches are seeded but time-bounded: annealing schedules follow wall-clock
-progress, so the same seed can give different results on a loaded machine.
+progress, or the share of `max_iterations` used when that is further along, so the same seed can give different results on a loaded machine.
 `time_limit_ms` bounds the search; parsing, final timing and verification add a
 margin that grows with plan size (see [INPUT.md](../engines/routeforge-v3/INPUT.md)).
 The fleet kernel keeps back 40 µs per job for publication, and more when its

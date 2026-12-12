@@ -5,8 +5,10 @@ UTC. Measured results live in [docs/results](docs/results/).
 
 ## Unreleased
 
-No effect on solution quality or speed has been measured yet on matched
-inputs, budgets and CPUs.
+The fleet kernel changes under Search and "Missing roads" are measured on
+matched inputs, budgets and one pinned CPU: [fleet kernel search, 12
+December](docs/results/2026-12-12-kernel-search/README.md). The other entries have
+no matched measurement yet.
 
 ### Coverage
 
@@ -38,8 +40,27 @@ inputs, budgets and CPUs.
   inside its loops, and the final descent ends with the caller's budget.
 - Workers share one flat copy of a travel matrix instead of one each (30.6 MiB
   per copy at 1,001 locations).
-- Seven steps are available for trial and off by default: see
-  `ROUTEFORGE_TRIALS` in the [engine README](engines/routeforge-v3/README.md).
+- Insertion of one-stop jobs and of pickup-and-delivery pairs, and the local
+  search, compare distances before they check loads and times.
+- Ruin strings are limited in stops, not jobs; the time between releases is
+  weighed by the speed of the fleet; the annealing runs from 3 to 0.03 times
+  the mean cost per job.
+- A search that `max_iterations` ends cools to the end. It followed the clock
+  alone and stopped hot when iterations ran out first, as they do with the
+  default of 2,000 on small requests.
+- The final descent also moves chains of two or three stops.
+- `ROUTEFORGE_TRIALS` keeps `order` and `pool`. The trials `pairs`, `regret`,
+  `anneal` and `routes` gained nothing over this search and are removed;
+  `chain` is now part of the final descent.
+
+### Missing roads
+
+- Jobs that fit only together, because the matrix has no road between some
+  places, are inserted together. One at a time left work unserved that a small
+  enumeration serves.
+- A road in one direction is enough to make two places neighbours, in the
+  location index, the ruin and the spatial partition. Averaging both
+  directions dropped such pairs.
 
 ## 0.7.0 — 2026-11-16
 

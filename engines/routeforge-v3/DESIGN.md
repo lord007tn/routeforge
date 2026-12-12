@@ -32,6 +32,17 @@ Only if every normal candidate order fails to produce a feasible scheduled inser
 
 General repair uses regret across a bounded batch, with priority and window ordering. A missing second feasible insertion favors constrained jobs. Proposals are reused within a batch only while none of a job's eligible routes has changed; invalidation includes eligible routes outside the previous shortlist and previously failed options. Initial construction uses a batch of one above 2,000 jobs when the configured batch exceeds four; ALNS repair retains the configured regret batch. A zero-travel lower bound removes shift/window-incompatible vehicles before shortlist selection. There is no exhaustive fallback when the shortlist or beams omit a useful insertion.
 
+## Fleet kernel search
+
+Each iteration of `src/fleet_kernel.rs` cuts strings of stops from the routes around a seed job, inserts the removed and nearby unassigned jobs again, and descends locally on the changed routes. Coverage is compared before cost.
+
+- **Related jobs.** The gap between release times counts as the distance the fleet drives in a third of it, so the ranking does not depend on the unit of time or on speed. Distances use the shorter direction of a directed matrix: a road one way is enough to make two places neighbours.
+- **Strings** hold at most ten stops, whatever the number of stops per job, and an average iteration removes about 13 jobs. Where the matrix has missing roads a job rarely fits into a short gap, so strings there hold up to ten jobs and the average is ten.
+- **Temperature** falls from 3 to 0.03 times the mean cost per job, from 0.2 times for a complete plan that was annealed before. It follows the time used or the iterations used, whichever is further along.
+- **Insertion.** On vehicles whose screen is exact, jobs of one stop, or of one pickup and one delivery, at fixed places are screened by distance first; only positions cheaper than the best so far are timed. With a price on time the cost of a position is an estimate, as in the general screen.
+- **Linked jobs** (`Search::link`). Where a matrix has missing roads, a place may be reachable only from a few others, and its job has no feasible position until one of those is on the route. Runs of up to six stops, from up to twelve unassigned jobs, are followed along existing roads between two nodes of a route and inserted together. Work per call is capped. It covers jobs of one stop or one pickup and one delivery at fixed places, without transfers, on vehicles without fuel, reload, rest or driver rules. Requests whose matrix is complete skip it. A missed job is still no proof that it cannot be served.
+- **Local search** looks for moves of single-stop deliveries and visits by distance and fixed vehicle cost alone, and keeps one only if the replayed cost falls; a move that only saves priced time is not found. Pickup-and-delivery pairs improve through ruin and recreate.
+
 ## Homogeneous CVRP construction
 
 A guarded construction path applies to single-resource depot-origin deliveries with homogeneous capacity/shifts, equivalent common depot positions, universal eligibility, one place per delivery, broad windows covering the shift, no fuel/conditions and no duration-cost term. Candidate demands must fit a vehicle. Full route scheduling still checks the resulting routes and all supplied limits.
