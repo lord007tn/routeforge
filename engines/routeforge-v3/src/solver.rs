@@ -3455,9 +3455,7 @@ const ORDER_SHARE: f64 = 0.25;
 const RECOMBINATION_PART: u32 = 20;
 
 /// Every activity of `plan` with the one its vehicle serves next.
-fn successors(
-    plan: &Solution,
-) -> HashMap<fleet_kernel::ActivityRef, fleet_kernel::ActivityRef> {
+fn successors(plan: &Solution) -> HashMap<fleet_kernel::ActivityRef, fleet_kernel::ActivityRef> {
     let activity = |s: &StopRef| (s.job as u32, s.activity as u16);
     plan.routes
         .iter()
@@ -4242,12 +4240,14 @@ mod component_tests {
             swapped.compare_staying(&stayed, &p, Some(&stay)),
             Ordering::Greater
         );
-        let eligible: Vec<Arc<[usize]>> =
-            vec![Arc::from([0usize, 1]), Arc::from([0usize, 1]), Arc::from([2usize])];
+        let eligible: Vec<Arc<[usize]>> = vec![
+            Arc::from([0usize, 1]),
+            Arc::from([0usize, 1]),
+            Arc::from([2usize]),
+        ];
         let results = vec![(swapped.clone(), 0, 0), (stayed.clone(), 0, 0)];
-        let owners = |state: &State| -> Vec<usize> {
-            state.routes.iter().map(|r| r.stops[0].job).collect()
-        };
+        let owners =
+            |state: &State| -> Vec<usize> { state.routes.iter().map(|r| r.stops[0].job).collect() };
         let free = recombine_components(&p, &eligible, &results, None).unwrap();
         assert_eq!(owners(&free), [1, 0, 2]);
         let kept = recombine_components(&p, &eligible, &results, Some(&stay)).unwrap();
