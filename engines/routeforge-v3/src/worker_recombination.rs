@@ -15,11 +15,7 @@ const MAX_NODES: usize = 20_000;
 /// Routes of other workers tried for missing jobs.
 const MAX_GRAFTS: usize = 8;
 
-type Score = (usize, u64, usize, f64);
-
-fn less(a: &Score, b: &Score) -> bool {
-    (a.0, a.1, a.2) < (b.0, b.1, b.2) || ((a.0, a.1, a.2) == (b.0, b.1, b.2) && a.3 < b.3 - 1e-6)
-}
+type Score = fleet_kernel::Key;
 
 fn jobs_of(route: &Route) -> Vec<usize> {
     let mut jobs: Vec<usize> = route.stops.iter().map(|s| s.job).collect();
@@ -61,7 +57,7 @@ impl Selection<'_> {
             return;
         }
         let stamp = self.nodes;
-        let mut bound: Score = (0, 0, 0, cost);
+        let mut bound: Score = ((0, 0, 0), cost);
         // Branch on the vehicle with the fewest choices left.
         let mut next: Option<(usize, usize)> = None;
         for v in 0..self.choices.len() {
@@ -82,19 +78,19 @@ impl Selection<'_> {
             if open == 0 {
                 return;
             }
-            bound.3 += cheapest;
+            bound.1 += cheapest;
             if next.is_none_or(|(_, fewest)| open < fewest) {
                 next = Some((v, open));
             }
         }
         for (j, &(protected, priority)) in self.worth.iter().enumerate() {
             if !self.used[j] && self.seen[j] != stamp {
-                bound.0 += usize::from(protected);
-                bound.1 += priority;
-                bound.2 += 1;
+                bound.0.0 += usize::from(protected);
+                bound.0.1 += priority;
+                bound.0.2 += 1;
             }
         }
-        if !less(&bound, &self.best) {
+        if !fleet_kernel::better(&bound, &self.best) {
             return;
         }
         let Some((v, _)) = next else {
@@ -205,9 +201,11 @@ pub(super) fn select_routes(
             .collect(),
         used,
         best: (
-            best.missing_required(p),
-            best.priority(p),
-            best.unassigned.len(),
+            (
+                best.missing_required(p),
+                best.priority(p),
+                best.unassigned.len(),
+            ),
             best.cost() + stay.map_or(0., |s| s.cost(&best.routes)),
         ),
         best_picked: None,
@@ -426,9 +424,7 @@ mod tests {
 
     fn score(p: &Problem, s: &State) -> Score {
         (
-            s.missing_required(p),
-            s.priority(p),
-            s.unassigned.len(),
+            (s.missing_required(p), s.priority(p), s.unassigned.len()),
             s.cost(),
         )
     }
@@ -475,14 +471,14 @@ mod tests {
                 }
                 if served.iter().all(|&n| n <= 1) {
                     let s = score(&p, &with_missing(&p, routes));
-                    if less(&s, &target) {
+                    if fleet_kernel::better(&s, &target) {
                         target = s;
                     }
                 }
             }
             let got = score(&p, found.as_ref().unwrap_or(best));
             assert!(
-                !less(&target, &got) && !less(&got, &target),
+                !fleet_kernel::better(&target, &got) && !fleet_kernel::better(&got, &target),
                 "{got:?} {target:?}"
             );
             improved += usize::from(found.is_some());

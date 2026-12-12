@@ -3220,13 +3220,13 @@ fn rng_stream(seed: u64) -> u64 {
 }
 
 /// Missing protected jobs, unassigned priority and unassigned count.
-type Cover = (usize, u64, usize);
+pub(super) type Cover = (usize, u64, usize);
 /// A plan's coverage, then its search cost.
-type Key = (Cover, f64);
+pub(super) type Key = (Cover, f64);
 
 /// Whether plan key `a` is strictly better than `b`: better coverage, or the
 /// same coverage at a lower cost beyond rounding noise.
-fn better(a: &Key, b: &Key) -> bool {
+pub(super) fn better(a: &Key, b: &Key) -> bool {
     a.0 < b.0 || (a.0 == b.0 && a.1 < b.1 - 1e-6)
 }
 
@@ -6130,8 +6130,7 @@ impl<'a> Search<'a> {
             if self.trials.pairs && better(&(new_cover, cost), &best_key) {
                 // A new best plan: descend further with whole jobs around the
                 // change. Coverage stays as it is.
-                let seeds: Vec<usize> = bank.clone();
-                if self.polish_whole(&seeds, &mut touched, deadline) {
+                if self.polish_whole(&bank, &mut touched, deadline) {
                     cost = changed_cost(self, &touched);
                 }
             }
